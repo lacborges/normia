@@ -22,6 +22,7 @@ from normia.core.baselines import as_standard, node_text
 from normia.core.comments import WHOLE_DOCUMENT, View, comments_in, place
 from normia.core.markup import inline_html, plain_text, to_html
 from normia.core.models import Comment, Decision, Standard
+from normia.core.observations import observation_of
 from normia.core.outline import Entry, reference, walk
 from normia.gui.richtext import RichText
 
@@ -51,6 +52,7 @@ def _dot(colour: str) -> QIcon:
 class CommentsPanel(QWidget):
     edited = Signal()
     node_requested = Signal(object)  # UUID
+    follow_up_requested = Signal(object, object)  # Comment, CommentRound
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -85,6 +87,9 @@ class CommentsPanel(QWidget):
         form = QFormLayout()
         form.addRow("Decision", self.decision)
         form.addRow("Place", self.place_button)
+        self.follow_button = QPushButton()
+        self.follow_button.clicked.connect(lambda: self._follow_up())
+        form.addRow("Follow-up", self.follow_button)
 
         lower = QWidget()
         lower_layout = QVBoxLayout(lower)
@@ -180,6 +185,9 @@ class CommentsPanel(QWidget):
     def _show_details(self) -> None:
         comment = self.current()
         self.decision.setEnabled(comment is not None)
+        self.follow_button.setEnabled(comment is not None)
+        known = comment is not None and observation_of(self._standard, comment) is not None
+        self.follow_button.setText("Show its observation" if known else "Make an observation")
         self._update_place_button()
         if comment is None:
             self.details.clear()
@@ -223,6 +231,11 @@ class CommentsPanel(QWidget):
         if comment is not None and self._entry is not None:
             place(comment, self._entry.node.id)
             self.edited.emit()
+
+    def _follow_up(self) -> None:
+        comment = self.current()
+        if comment is not None:
+            self.follow_up_requested.emit(comment, self._rounds[comment.id])
 
     def _go_to_place(self) -> None:
         comment = self.current()

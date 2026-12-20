@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 4,
+  "schema": 5,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -235,6 +235,43 @@
             "history": []
           }
         ]
+      }
+    ],
+    "observations": [
+      {
+        "id": "fd23dfb6-d672-4eb6-8f50-beb321a1c048",
+        "kind": "error",
+        "purpose": "corrigendum",
+        "state": "open",
+        "text": "Tiled roofs leak below $8°$, as several owners reported.",
+        "author": "A. Gardener",
+        "date": "2026-12-20",
+        "source": "Letter from owners",
+        "targets": [
+          "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6"
+        ],
+        "comment_id": null,
+        "proposal": {
+          "old_body": "The roof slope should be at least $5°$.",
+          "old_notes": "NOTE 1 The national annex may give another value.",
+          "body": "The roof slope should be at least $8°$ for tiles and $5°$ for other materials.",
+          "notes": "NOTE 1 The national annex may give another value."
+        }
+      },
+      {
+        "id": "ee691029-e223-4b8c-a9be-1d9f614e2f54",
+        "kind": "need",
+        "purpose": "3rd generation",
+        "state": "open",
+        "text": "Greenhouses are not covered.",
+        "author": "B. Grower",
+        "date": "2026-12-20",
+        "source": "",
+        "targets": [
+          "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1"
+        ],
+        "comment_id": null,
+        "proposal": null
       }
     ],
     "pictures": {

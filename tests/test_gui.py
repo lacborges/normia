@@ -1,14 +1,19 @@
+import base64
+
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 from test_markup import png
 from word_files import ROWS, make_comments, make_draft
 
 from normia.core import outline, storage
 from normia.core.comments import View
 from normia.core.importing.word import Changes
-from normia.core.models import Article, Decision, Section, Standard
+from normia.core.models import Article, Decision, Picture, Purpose, Section, Standard
+from normia.core.observations import propose
 from normia.gui.main_window import MainWindow
+from normia.gui.observations import ProposalDialog
+from normia.gui.richtext import picture_png
 
 
 @pytest.fixture
@@ -155,7 +160,6 @@ def imported(qtbot, tmp_path, monkeypatch):
     qtbot.addWidget(window, before_close_func=lambda w: w.setWindowModified(False))
     window.show()
     window.import_draft_from(tmp_path / "draft.docx")
-    assert not window.comments.isVisible()
     window.import_comments_from(tmp_path / "comments.docx")
     return window
 
@@ -307,3 +311,96 @@ def test_unreadable_picture_is_refused(window, monkeypatch, tmp_path):
     select(window, "2.1(2)")
     window.insert_picture_from(tmp_path / "bad.png")
     assert shown and not window.isWindowModified()
+
+
+# --- observations ------------------------------------------------------------------------
+
+
+def test_record_an_observation(window):
+    entry = select(window, "2.1(2)")
+    window.add_observation_action.trigger()
+    panel = window.observations
+    panel.text.setPlainText("Too flat for tiles.")
+    panel.author.textEdited.emit("")
+    panel.purpose.setCurrentIndex(panel.purpose.findData(Purpose.CORRIGENDUM))
+    panel.purpose.activated.emit(1)
+    (observation,) = window.standard.observations
+    assert observation.targets == [entry.node.id]
+    assert observation.purpose is Purpose.CORRIGENDUM
+    assert observation.text == "Too flat for tiles."
+    assert observation.date
+    assert window.isWindowModified()
+    index = window.tree.view.currentIndex()
+    assert index.siblingAtColumn(2).data() == "1"
+    select(window, "1")
+    assert panel.current() is None
+    assert not panel.form.isEnabled()
+    select(window, "2")
+    assert panel.current() is observation
+    assert observation.text == "Too flat for tiles."
+
+
+def test_proposal_dialog(window):
+    entry = select(window, "2.1(2)")
+    window.add_observation()
+    observation = window.standard.observations[0]
+    dialog = ProposalDialog(entry.node, observation, "2.1(2)", {}, window)
+    assert "No change" in dialog.changes.toPlainText()
+    dialog.body.setPlainText("The slope shall exceed $5°$.")
+    assert "shouldshall" in dialog.changes.toPlainText()
+    propose(observation, entry.node, dialog.body.toPlainText(), "")
+    window.observations.refresh()
+    assert "shouldshall" in window.observations.proposal.toPlainText()
+    window.editor.forms[Article].fields["body"].setPlainText("Another text.")
+    window.check()
+    assert "was changed after" in window.observations.proposal.toPlainText()
+    dialog._reset()
+    assert dialog.body.toPlainText() != "The slope shall exceed $5°$."
+
+
+def test_observation_from_a_comment(imported):
+    select(imported, "2.1(2)")
+    panel = imported.comments
+    panel.list.setCurrentItem(panel.list.topLevelItem(1))  # XB-004, refused
+    panel.follow_button.click()
+    (observation,) = imported.standard.observations
+    assert imported.side.currentWidget() is imported.observations
+    assert imported.observations.current() is observation
+    assert observation.purpose is Purpose.THIRD_GENERATION
+    assert "Wrong value." in observation.text and "Use 25." in observation.text
+    panel.list.setCurrentItem(panel.list.topLevelItem(1))
+    assert panel.follow_button.text() == "Show its observation"
+    panel.follow_button.click()
+    assert len(imported.standard.observations) == 1
+
+
+def test_delete_an_observation(window, monkeypatch):
+    select(window, "2.1(2)")
+    window.add_observation()
+    answer(monkeypatch, QMessageBox.StandardButton.Yes)
+    window.observations.delete_button.click()
+    assert window.standard.observations == []
+
+
+def test_write_a_report(window, monkeypatch, tmp_path):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: shown.append(a[2]))
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "open.points"), "")
+    )
+    select(window, "2.1(2)")
+    window.add_observation()
+    reports = next(a for a in window.menuBar().actions() if a.text() == "&Reports")
+    for action in reports.menu().actions():
+        action.trigger()
+    assert (tmp_path / "open.points.docx").exists()
+    assert len(shown) == 5
+    assert shown[-1].startswith("1 points")
+
+
+def test_svg_pictures_become_png():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><path d="M0 0 L9 4"/></svg>'
+    picture = Picture(
+        media_type="image/svg+xml", data=base64.b64encode(svg.encode()).decode(), width=100
+    )
+    assert picture_png(picture).startswith(b"\x89PNG")

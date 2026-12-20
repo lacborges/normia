@@ -6,15 +6,24 @@ from PySide6.QtCore import QUrl, Signal
 
 from normia.core.baselines import differences, separate, versions
 from normia.core.markup import inline_html
-from normia.core.models import Standard
+from normia.core.models import Picture, Standard
 from normia.core.outline import Entry
 from normia.gui.richtext import RichText
 
+COLOUR = {"same": "", "added": "#1b7a34", "removed": "#b3261e"}
 STYLE = {
     "same": "",
-    "added": "color:#1b7a34; text-decoration:underline",
-    "removed": "color:#b3261e; text-decoration:line-through",
+    "added": f"color:{COLOUR['added']}; text-decoration:underline",
+    "removed": f"color:{COLOUR['removed']}; text-decoration:line-through",
 }
+
+
+def changes_html(old: str, new: str, pictures: dict[str, Picture], widest: int) -> str:
+    """The new text with the words that were added and removed."""
+    return "".join(
+        f'<span style="{STYLE[kind]}">{inline_html(piece, pictures, widest, COLOUR[kind])}</span>'
+        for kind, piece in differences(old, new)
+    )
 
 
 class VersionsPanel(RichText):
@@ -56,13 +65,10 @@ class VersionsPanel(RichText):
             if position:
                 parts.append(f'<p><a href="separate:{position}">Not the same paragraph</a></p>')
             if position + 1 < len(found):
-                pieces = differences(found[position + 1].text, version.text)
-                changed = any(kind != "same" for kind, _ in pieces)
-                if not changed:
+                before = found[position + 1].text
+                if before == version.text:
                     parts.append("<p><i>No change</i></p>")
-                text = "".join(
-                    f'<span style="{STYLE[kind]}">{_html(piece)}</span>' for kind, piece in pieces
-                )
+                text = changes_html(before, version.text, self._standard.pictures, self.widest())
             else:
                 text = _html(version.text)
             parts.append(f"<p>{text}</p><hr>")

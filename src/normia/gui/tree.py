@@ -65,7 +65,7 @@ class StandardTree(QWidget):
             placeholderText="Search number, text or tag", clearButtonEnabled=True
         )
         self.search.textChanged.connect(self._filter_changed)
-        self.view = QTreeView(headerHidden=True, uniformRowHeights=True)
+        self.view = QTreeView(uniformRowHeights=True)
         self.view.setEditTriggers(QTreeView.EditTrigger.NoEditTriggers)
         self._model = QStandardItemModel(self)
         self._filter = _Filter(self)
@@ -78,6 +78,7 @@ class StandardTree(QWidget):
         layout.addWidget(self.view)
         self._items: dict[str, QStandardItem] = {}
         self._counts: dict[str, QStandardItem] = {}
+        self._open_points: dict[str, QStandardItem] = {}
         self._rebuilding = False
 
     def selected_id(self) -> UUID | None:
@@ -93,6 +94,7 @@ class StandardTree(QWidget):
         self._model.clear()
         self._items = {}
         self._counts = {}
+        self._open_points = {}
         self._filter.entries = {}
         for entry in walk(standard):
             key = str(entry.node.id)
@@ -104,12 +106,17 @@ class StandardTree(QWidget):
             count.setData(key, ID_ROLE)
             count.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self._counts[key] = count
+            open_points = QStandardItem()
+            open_points.setData(key, ID_ROLE)
+            open_points.setTextAlignment(count.textAlignment())
+            self._open_points[key] = open_points
             above = self._items[str(entry.parent.id)] if entry.parent else self._model
-            above.appendRow([item, count])
+            above.appendRow([item, count, open_points])
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        for column in (1, 2):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         for key in expanded | {str(standard.id)}:
             if key in self._items:
                 self.view.setExpanded(self._index(key), True)
@@ -121,12 +128,21 @@ class StandardTree(QWidget):
         self._filter.edited = key
         self._items[key].setText(label(entry))
 
-    def show_counts(self, counts: Counter[UUID]) -> None:
-        """Number of comments beside each node."""
-        for key, item in self._counts.items():
-            count = counts[UUID(key)]
-            item.setText(str(count) if count else "")
-            item.setToolTip(f"{count} comments" if count else "")
+    def show_counts(self, comments: Counter[UUID], open_points: Counter[UUID]) -> None:
+        """Number of comments and of open observations beside each node."""
+        self._model.setHorizontalHeaderLabels(["Standard", "Com.", "Obs."])
+        self._model.horizontalHeaderItem(1).setToolTip("Comments")
+        self._model.horizontalHeaderItem(2).setToolTip("Open observations")
+        for items, counts, name in (
+            (self._counts, comments, "comments"),
+            (self._open_points, open_points, "open observations"),
+        ):
+            for key, item in items.items():
+                count = counts[UUID(key)]
+                item.setText(str(count) if count else "")
+                item.setToolTip(f"{count} {name}" if count else "")
+        self.view.setColumnHidden(1, not comments)
+        self.view.setColumnHidden(2, not open_points)
 
     def select(self, node_id: UUID) -> None:
         key = str(node_id)

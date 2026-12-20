@@ -51,13 +51,18 @@ def _upright_words(latex: str) -> str:
 
 def draw_formula(latex: str, size: float, colour: str, display: bool = False) -> DrawnFormula:
     """``size`` is the height of the letters in pixels."""
-    # A comma between digits is a decimal sign, not the end of a list.
-    latex = re.sub(r"(?<=\d),(?=\d)", r"{,}", latex)
-    latex = re.sub(r"(?<!\\)%", r"\\%", latex)
-    latex = _upright_words(latex)
+    latex = prepare(latex)
     try:
         drawing = ziamath.Latex(latex, size=size, color=colour, inline=not display)
         width, height = drawing.getsize()
         return DrawnFormula(drawing.svg(), width, height, max(-drawing.getyofst(), 0.0))
     except Exception as error:  # the library raises many kinds of errors for wrong LaTeX
         raise FormulaError(str(error) or type(error).__name__) from error
+
+
+def prepare(latex: str) -> str:
+    """Adapt the LaTeX of the texts to what the libraries expect."""
+    # A comma between digits is a decimal sign, not the end of a list.
+    latex = re.sub(r"(?<=\d),(?=\d)", r"{,}", latex)
+    latex = re.sub(r"(?<!\\)%", r"\\%", latex)
+    return _upright_words(latex)

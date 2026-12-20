@@ -50,7 +50,7 @@ def all_comments(standard: Standard) -> list[Comment]:
     return [comment for group in standard.comment_rounds for comment in group.comments]
 
 
-def _ids_inside(node: Node) -> set[UUID]:
+def ids_inside(node: Node) -> set[UUID]:
     ids, stack = set(), [node]
     while stack:
         current = stack.pop()
@@ -74,7 +74,7 @@ def comments_in(standard: Standard, node_id: UUID, view: View = View.ALL) -> lis
         comments = [c for c in comments if c.decision is _DECISIONS[view]]
     if node_id == standard.id:
         return comments  # including those without a place
-    inside = _ids_inside(find(standard, node_id).node)
+    inside = ids_inside(find(standard, node_id).node)
     return [c for c in comments if inside.intersection(c.targets)]
 
 
@@ -99,11 +99,15 @@ def place(comment: Comment, node_id: UUID) -> None:
 
 
 def release_lost_places(standard: Standard) -> None:
-    """After a deletion, comments on the deleted text have to be placed again.
+    """After a deletion, comments and observations on the deleted text lose their place.
 
     Comments on an earlier draft keep their place: the text still exists there.
     """
     existing = {entry.node.id for entry in walk(standard)}
+    for observation in standard.observations:
+        kept = [target for target in observation.targets if target in existing]
+        if kept != observation.targets:
+            observation.targets = kept
     current = [group for group in standard.comment_rounds if group.baseline_id is None]
     for comment in [comment for group in current for comment in group.comments]:
         kept = [target for target in comment.targets if target in existing]

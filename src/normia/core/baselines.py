@@ -235,9 +235,13 @@ def versions(standard: Standard, node_id: UUID) -> list[Version]:
     return result
 
 
+# Formulas and pictures stay in one piece, or they could not be shown any more.
+_TOKENS = re.compile(r"\$\$[^$\n]+\$\$|\$[^$\n]+\$|!\[[^\]]*\]\([^)]*\)|\s+|[^\s$!]+|[$!]")
+
+
 def differences(old: str, new: str) -> list[tuple[str, str]]:
     """Pieces of text with "same", "removed" or "added", word by word."""
-    first, second = re.findall(r"\s+|[^\s]+", old), re.findall(r"\s+|[^\s]+", new)
+    first, second = _TOKENS.findall(old), _TOKENS.findall(new)
     result: list[tuple[str, str]] = []
     matcher = difflib.SequenceMatcher(None, first, second, autojunk=len(first) > 2000)
     for kind, a, b, c, d in matcher.get_opcodes():

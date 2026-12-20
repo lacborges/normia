@@ -102,6 +102,56 @@ class CommentRound(_Model):
     comments: list[Comment] = Field(default_factory=list)
 
 
+class Kind(StrEnum):
+    ERROR = "error"
+    AMBIGUITY = "ambiguity"
+    CAVEAT = "caveat"
+    NEED = "need"
+    QUESTION = "question"
+
+
+class Purpose(StrEnum):
+    """Where an observation should lead to."""
+
+    UNDECIDED = "undecided"
+    CORRIGENDUM = "corrigendum"
+    AMENDMENT = "amendment"
+    THIRD_GENERATION = "3rd generation"
+    NATIONAL_ANNEX = "national annex"
+
+
+class State(StrEnum):
+    OPEN = "open"
+    DISCUSSION = "under discussion"
+    SETTLED = "settled"
+    REJECTED = "rejected"
+
+
+class Proposal(_Model):
+    """A new wording for an article, with the text it started from."""
+
+    old_body: str = ""
+    old_notes: str = ""
+    body: str = ""
+    notes: str = ""
+
+
+class Observation(_Model):
+    """Something noticed about the standard after the text was written."""
+
+    id: UUID = Field(default_factory=uuid4)
+    kind: Kind = Kind.ERROR
+    purpose: Purpose = Purpose.UNDECIDED
+    state: State = State.OPEN
+    text: str = ""
+    author: str = ""
+    date: str = ""
+    source: str = ""
+    targets: list[UUID] = Field(default_factory=list)  # empty: the whole document
+    comment_id: UUID | None = None  # the committee comment it comes from
+    proposal: Proposal | None = None
+
+
 class Picture(_Model):
     """A picture used in the texts, which refer to it as ``![Picture](picture:key)``."""
 
@@ -133,6 +183,7 @@ class Standard(_Model):
     sections: list[Section] = Field(default_factory=list)
     baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)
+    observations: list[Observation] = Field(default_factory=list)
     pictures: dict[str, Picture] = Field(default_factory=dict)
 
     @model_validator(mode="after")

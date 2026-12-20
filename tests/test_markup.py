@@ -33,9 +33,14 @@ def test_simple_formulas_are_text():
 def test_other_formulas_are_images_with_their_source():
     html = inline_html(r"$\frac{a}{b}$")
     address = html.split('"')[1]
-    assert formula_of(address) == (r"\frac{a}{b}", False)
+    assert formula_of(address) == (r"\frac{a}{b}", False, "")
     address = to_html(r"$$\frac{a}{b}$$ (2.1)").split('src="')[1].split('"')[0]
-    assert formula_of(address) == (r"\frac{a}{b}", True)
+    assert formula_of(address) == (r"\frac{a}{b}", True, "")
+
+
+def test_changed_formulas_have_a_colour():
+    address = inline_html(r"$\frac{a}{b}$", colour="#1b7a34").split('"')[1]
+    assert formula_of(address) == (r"\frac{a}{b}", False, "#1b7a34")
 
 
 def test_html_in_a_text_is_shown_and_not_executed():

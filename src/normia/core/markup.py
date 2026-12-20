@@ -17,40 +17,44 @@ from normia.core.pictures import LINK
 FORMULA = "formula:"
 DISPLAY = "display-formula:"
 
-_INLINE = re.compile(
+INLINE = re.compile(
     r"(?P<picture>!\[[^\]]*\]\(picture:[0-9a-f]+\))"
     r"|\$\$(?P<display>[^$\n]+)\$\$"
     r"|\$(?P<formula>[^$\n]+)\$"
     r"|\*\*(?P<bold>[^*\n]+)\*\*"
 )
-_SIMPLE = re.compile(r"([^\\_^{}$]*)((?:[_^]\{[^{}\\]*\})*)")
-_INDEX = re.compile(r"([_^])\{([^{}]*)\}")
+SIMPLE = re.compile(r"([^\\_^{}$]*)((?:[_^]\{[^{}\\]*\})*)")
+INDEX = re.compile(r"([_^])\{([^{}]*)\}")
 _DISPLAY_LINE = re.compile(r"\$\$([^$\n]+)\$\$\s*(\([^()]+\))?")
 
 
-def formula_of(address: str) -> tuple[str, bool]:
-    """The LaTeX text of an image address, and whether it stands on its own line."""
+def formula_of(address: str) -> tuple[str, bool, str]:
+    """The LaTeX text of an image address, whether it has its own line, and its colour."""
+    address, _, colour = address.partition("#")
     display = address.startswith(DISPLAY)
-    return unquote(address.removeprefix(DISPLAY).removeprefix(FORMULA)), display
+    latex = unquote(address.removeprefix(DISPLAY).removeprefix(FORMULA))
+    return latex, display, f"#{colour}" if colour else ""
 
 
-def _formula(latex: str, display: bool = False) -> str:
+def _formula(latex: str, display: bool = False, colour: str = "") -> str:
     latex = latex.strip()
-    simple = _SIMPLE.fullmatch(re.sub(r"\\mathrm\{(\w+)\}", r"\1", latex))
+    simple = SIMPLE.fullmatch(re.sub(r"\\mathrm\{(\w+)\}", r"\1", latex))
     if simple and not display:
         base = escape(simple[1])
         if re.fullmatch(r"[^\W\d_]{1,2}", simple[1]):
             base = f"<i>{base}</i>"
         tags = {"_": "sub", "^": "sup"}
-        indices = (f"<{tags[k]}>{escape(v)}</{tags[k]}>" for k, v in _INDEX.findall(simple[2]))
+        indices = (f"<{tags[k]}>{escape(v)}</{tags[k]}>" for k, v in INDEX.findall(simple[2]))
         return base + "".join(indices)
-    return f'<img src="{DISPLAY if display else FORMULA}{quote(latex, safe="")}">'
+    return f'<img src="{DISPLAY if display else FORMULA}{quote(latex, safe="")}{colour}">'
 
 
-def inline_html(text: str, pictures: dict[str, Picture] | None = None, widest: int = 0) -> str:
+def inline_html(
+    text: str, pictures: dict[str, Picture] | None = None, widest: int = 0, colour: str = ""
+) -> str:
     """One piece of text without lists and tables."""
     result, at = [], 0
-    for match in _INLINE.finditer(text):
+    for match in INLINE.finditer(text):
         result.append(escape(text[at : match.start()]))
         at = match.end()
         if match["picture"]:
@@ -58,7 +62,9 @@ def inline_html(text: str, pictures: dict[str, Picture] | None = None, widest: i
         elif match["bold"]:
             result.append(f"<b>{escape(match['bold'])}</b>")
         else:
-            result.append(_formula(match["display"] or match["formula"], bool(match["display"])))
+            result.append(
+                _formula(match["display"] or match["formula"], bool(match["display"]), colour)
+            )
     result.append(escape(text[at:]))
     return "".join(result).replace("\n", "<br>").replace("\t", "&nbsp;&nbsp; ")
 

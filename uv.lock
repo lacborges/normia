@@ -153,6 +153,8 @@ name = "normia"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "latex2mathml" },
+    { name = "lxml" },
     { name = "pillow" },
     { name = "pydantic" },
     { name = "pyside6-essentials" },
@@ -169,6 +171,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "latex2mathml", specifier = ">=3.81.1" },
+    { name = "lxml", specifier = ">=6.2.1" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyside6-essentials", specifier = ">=6.12.1" },

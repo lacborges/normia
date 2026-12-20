@@ -7,6 +7,8 @@ license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+    "latex2mathml>=3.81.1",
+    "lxml>=6.2.1",
     "pillow>=13.0.0",
     "pydantic>=2.14.4",
     "pyside6-essentials>=6.12.1",

@@ -31,12 +31,15 @@ from normia.core.importing.comments import find_places, read_comments
 from normia.core.importing.draft import ImportedDraft, Remark, import_draft
 from normia.core.importing.pictures import convert_picture
 from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
-from normia.core.models import Article, CommentRound, Decision, Section, Standard
+from normia.core.models import Article, Comment, CommentRound, Decision, Purpose, Section, Standard
+from normia.core.observations import count_active, from_comment, observation_of
 from normia.core.pictures import PictureError, add_picture, picture_link
+from normia.core.reports import write_changes, write_list
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
+from normia.gui.observations import ObservationsPanel, today
 from normia.gui.report import ImportReport
-from normia.gui.richtext import Preview
+from normia.gui.richtext import Preview, picture_png
 from normia.gui.tree import StandardTree
 from normia.gui.versions import VersionsPanel
 
@@ -56,9 +59,11 @@ class MainWindow(QMainWindow):
         self.editor = Editor()
         self.comments = CommentsPanel()
         self.versions = VersionsPanel()
+        self.observations = ObservationsPanel()
         self.side = QTabWidget()
         self.side.addTab(self.comments, "Comments")
         self.side.addTab(self.versions, "Earlier drafts")
+        self.side.addTab(self.observations, "Observations")
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
         self.preview = Preview()
@@ -88,6 +93,9 @@ class MainWindow(QMainWindow):
         self.comments.edited.connect(self._comments_edited)
         self.comments.node_requested.connect(self._select_if_present)
         self.versions.edited.connect(self._comments_edited)
+        self.comments.follow_up_requested.connect(self._follow_up)
+        self.observations.node_requested.connect(self._select_if_present)
+        self.observations.edited.connect(self._observations_edited)
         self._show_document(Standard(), None)
 
     def _create_actions(self) -> None:
@@ -111,6 +119,9 @@ class MainWindow(QMainWindow):
         self.add_section_action = action("Add &section", self.add_section, "Ctrl+Shift+Return")
         self.add_subsection_action = action("Add s&ubsection", self.add_subsection)
         self.picture_action = action("Insert &picture…", self.insert_picture)
+        self.add_observation_action = action(
+            "New &observation", self.add_observation, "Ctrl+Shift+O"
+        )
         self.up_action = action("Move &up", lambda: self.move_node(-1), "Alt+Up")
         self.down_action = action("Move &down", lambda: self.move_node(1), "Alt+Down")
         self.delete_action = action("De&lete…", self.delete_node, "Ctrl+Delete")
@@ -131,11 +142,31 @@ class MainWindow(QMainWindow):
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addActions(structure)
         edit_menu.addSeparator()
-        edit_menu.addAction(self.picture_action)
+        edit_menu.addActions([self.picture_action, self.add_observation_action])
         edit_menu.addSeparator()
         edit_menu.addActions([self.up_action, self.down_action, self.delete_action])
         edit_menu.addSeparator()
         edit_menu.addAction(self.find_action)
+        report_menu = self.menuBar().addMenu("&Reports")
+        for text, title, name, writer, purpose in (
+            ("&Corrigendum draft…", "Corrigendum draft", "corrigendum", write_changes,
+             Purpose.CORRIGENDUM),
+            ("&Amendment draft…", "Amendment draft", "amendment", write_changes,
+             Purpose.AMENDMENT),
+            ("Points for the &3rd generation…", "3rd generation", "3rd_generation", write_list,
+             Purpose.THIRD_GENERATION),
+            ("Points for the &national annexes…", "National annexes", "national_annexes",
+             write_list, Purpose.NATIONAL_ANNEX),
+            ("All &open observations…", "Open observations", "observations", write_list, None),
+        ):  # fmt: skip
+            report_menu.addAction(
+                action(
+                    text,
+                    lambda t=title, n=name, w=writer, p=purpose: self.write_report(
+                        t, n, lambda *rest: w(self.standard, p, *rest)
+                    ),
+                )
+            )
         self.tree.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.tree.view.addActions(
             [*structure, self.up_action, self.down_action, self.delete_action]
@@ -147,6 +178,8 @@ class MainWindow(QMainWindow):
         toolbar.addActions([self.open_action, self.save_action])
         toolbar.addSeparator()
         toolbar.addActions(structure)
+        toolbar.addSeparator()
+        toolbar.addAction(self.add_observation_action)
 
     # --- files ---------------------------------------------------------------------------
 
@@ -521,6 +554,7 @@ class MainWindow(QMainWindow):
         self.comments.show_entry(self.standard, entry)
         self.versions.show_entry(self.standard, entry)
         self.preview.show_entry(self.standard, entry)
+        self.observations.show_entry(self.standard, entry)
         section = self._current_section()
         self.add_article_action.setEnabled(section is not None)
         self.add_subsection_action.setEnabled(section is not None)
@@ -530,9 +564,54 @@ class MainWindow(QMainWindow):
         self.down_action.setEnabled(entry is not None and outline.can_move(entry, 1))
 
     def _show_comments(self) -> None:
-        self.side.setVisible(bool(self.standard.comment_rounds or self.standard.baselines))
-        self.tree.show_counts(comments.count_comments(self.standard))
+        self.side.setVisible(bool(self.standard.sections))
+        self._show_counts()
         self.comments.refresh()
+        self.observations.refresh()
+
+    def _show_counts(self) -> None:
+        self.tree.show_counts(comments.count_comments(self.standard), count_active(self.standard))
+
+    def _observations_edited(self) -> None:
+        self.setWindowModified(True)
+        self._show_counts()
+        self.comments.refresh()  # "Make an observation" depends on it
+
+    def _follow_up(self, comment: Comment, group: CommentRound) -> None:
+        observation = observation_of(self.standard, comment)
+        if observation is None:
+            observation = from_comment(self.standard, comment, group)
+            self._observations_edited()
+        self.side.setCurrentWidget(self.observations)
+        if observation.targets and self.tree.selected_id() not in observation.targets:
+            self._select_if_present(observation.targets[0])
+        self.observations.show_observation(observation)
+
+    def add_observation(self) -> None:
+        if self.standard.sections:
+            self.side.setCurrentWidget(self.observations)
+            self.observations.add()
+
+    def write_report(self, title: str, name: str, write) -> None:
+        """``write`` gets the path, the date and a function to draw SVG pictures."""
+        suggested = Path(self._folder()) / f"{Path(self._suggested_name()).stem}_{name}.docx"
+        chosen, _ = QFileDialog.getSaveFileName(self, title, str(suggested), WORD_FILTER)
+        if not chosen:
+            return
+        path = Path(chosen)
+        if path.suffix.casefold() != ".docx":
+            path = path.with_name(path.name + ".docx")
+        try:
+            with self._busy():
+                count = write(path, today(), picture_png)
+        except OSError as error:
+            QMessageBox.critical(
+                self,
+                "Cannot write the report",
+                f"{path}\n\n{error}\n\nIs the file still open in Word?",
+            )
+            return
+        QMessageBox.information(self, title, f"{count} points were written to\n{path}")
 
     def _comments_edited(self) -> None:
         self.setWindowModified(True)
@@ -551,6 +630,7 @@ class MainWindow(QMainWindow):
             self.versions.refresh()
         if self.preview.isVisible():
             self.preview.refresh()
+        self.observations.refresh()  # a proposal can be outdated now
         issues = check_numbering(self.standard)
         menu = self.issues_button.menu()
         menu.clear()

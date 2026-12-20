@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, QRectF, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QColor,
     QFontMetricsF,
@@ -82,6 +82,16 @@ def picture_image(picture: Picture, width: int, sharpness: int = 1) -> QImage:
     return image
 
 
+def picture_png(picture: Picture) -> bytes:
+    """For Word reports, which cannot contain SVG drawings."""
+    image = picture_image(picture, picture.width or 400, sharpness=3)
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    return data.data()
+
+
 class RichText(QTextBrowser):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -102,13 +112,13 @@ class RichText(QTextBrowser):
         self._align_formulas()
 
     def _formula(self, address: str) -> tuple[QImage, float, float, bool]:
-        latex, display = formula_of(address)
+        latex, display, own_colour = formula_of(address)
         metrics = QFontMetricsF(self.font())
-        colour = self.palette().color(QPalette.ColorRole.Text)
+        colour = own_colour or self.palette().color(QPalette.ColorRole.Text).name()
         size = metrics.height() * 0.8 * (1.1 if display else 1.0)
         sharpness = self._sharpness()
         try:
-            return _formula_image(latex, display, size, colour.name(), metrics.descent(), sharpness)
+            return _formula_image(latex, display, size, colour, metrics.descent(), sharpness)
         except FormulaError:
             # Show the source in red instead of hiding a mistake.
             width = metrics.horizontalAdvance(latex) + 4

@@ -53,4 +53,10 @@ def used_pictures(standard: Standard) -> set[str]:
         for comment in group.comments:
             for text in (comment.text, comment.proposal, comment.observations):
                 used.update(match[2] for match in LINK.finditer(text))
+    for observation in standard.observations:
+        texts = [observation.text]
+        if observation.proposal:
+            texts += observation.proposal.model_dump().values()
+        for text in texts:
+            used.update(match[2] for match in LINK.finditer(text))
     return used
