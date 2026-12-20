@@ -38,11 +38,11 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 4)
+### 3.1 Built (file format version 5)
 
 ```
 Standard   id, code, title, edition, language, sections, baselines, comment_rounds,
-│            pictures
+│            observations (section 6), pictures
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
 ├ Baseline  id, title, date, sections (an earlier draft, kept as it was)
@@ -71,7 +71,6 @@ Standard   id, code, title, edition, language, sections, baselines, comment_roun
 | Figure, table, formula | Numbered objects with their own identity, attached to an article | 1 |
 | Cross-reference | Link to a node of the same or another standard; survives renumbering | 1 |
 | Comment progress | Next step and progress of the work on a comment (section 5) | 3 |
-| Observation | Remark, caveat, need or error found after drafting (section 6) | 3 |
 | Proposal | Suggested change to an article, with its reason and decision (section 7) | 4 |
 
 ### 3.3 National annexes
@@ -224,14 +223,29 @@ Not built yet: following "see" references, and tables in PDF files.
 
 ## 6. Follow-up after publication
 
-An **observation** is attached to one or more articles, or to a whole section or standard.
+An **observation** is attached to an article, a section or the whole document.
 
 | Field | Values |
 |---|---|
 | Kind | Error, ambiguity, caveat, need, question |
-| Target | Corrigendum, amendment, 3rd generation, national annex, none |
+| For | Corrigendum, amendment, 3rd generation, national annex, undecided |
 | State | Open, under discussion, settled, rejected |
-| Content | Text, author, date, source, links to other observations and comments |
+| Content | Text, author, date, source |
+| Origin | The committee comment it comes from, if any |
+| Proposed text | New text and notes of one article, with the text it started from |
+
+Built:
+
+- Observations are recorded beside the text, filtered by purpose, and counted in the tree while they are open.
+- A comment becomes an observation with one click. A refused comment is taken as a need for the 3rd generation.
+- A new text is written beside its changes. If the article is edited later, the proposal is marked as outdated.
+- Reports in Word, with formulas that can be edited: draft corrigendum and draft amendment (place, old text,
+  new text, reason), points for the 3rd generation, points for the national annexes, all open observations.
+- There is no fixed CEN format for corrigenda, as far as known. In long texts only the changed passages are
+  given. Rejected observations are left out; those without a proposed text are listed at the end.
+
+Not built yet: putting an accepted proposal into the text, observations on several articles at once, links
+between observations, and the overview.
 
 From the observations normia prepares:
 
@@ -336,7 +350,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
 | 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview and pictures built |
 | 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
-| 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word built |
+| 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
 | 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | |
@@ -368,3 +382,4 @@ while they are cheap to fix.
 | 2026-12-20 | The Word and comment imports are built before phase 1, to work with real comments early |
 | 2026-12-20 | Earlier drafts are stored in the same file; a paragraph keeps one `id` through all drafts |
 | 2026-12-20 | Pictures are stored inside the JSON file, so that a document stays one file |
+| 2026-12-20 | The corrigendum draft has its own simple layout: place, old text, new text, reason |

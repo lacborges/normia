@@ -4,7 +4,8 @@ A desktop application for people who draft technical standards. Edit a standard 
 keep the reasons behind the text, and follow its evolution.
 
 Early version: it imports Word drafts with their formulas, tables and pictures, and committee comment tables.
-It shows each comment beside its paragraph, compares drafts, and saves everything in one JSON file. Exports, PDF imports and shared projects are planned, see
+It shows each comment beside its paragraph, compares drafts, records observations with proposed texts, writes
+a draft corrigendum in Word, and saves everything in one JSON file. Exports, PDF imports and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
 ## Try it

@@ -4,9 +4,13 @@
 annotated-types==0.8.0
     # via pydantic
 latex2mathml==3.81.1
-    # via ziamath
+    # via
+    #   normia
+    #   ziamath
 lxml==6.2.1
-    # via python-docx
+    # via
+    #   normia
+    #   python-docx
 pillow==13.0.0
     # via normia
 pydantic==2.14.4
