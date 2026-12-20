@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# normia: copyrighted standards and committee papers must never enter git
+/references/
+*.pdf
+*.doc
+*.docx

@@ -1,0 +1,35 @@
+[project]
+name = "normia"
+version = "0.1.0"
+description = "Desktop editor and follow-up tool for structured technical standards"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyside6-essentials>=6.12.1",
+]
+
+[project.scripts]
+normia = "normia.gui.app:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-qt>=4.5.0",
+    "ruff>=0.17.8",
+]

@@ -1,0 +1,83 @@
+# normia
+
+Cross-platform desktop application (Linux, Windows, macOS) for people who draft technical
+standards. First target: the 2nd generation of the Eurocodes and their national annexes.
+
+It serves two purposes:
+
+1. **Drafting:** edit a standard paragraph by paragraph, with its rationale and tags, and export it
+   to PDF, DOCX, Markdown and JSON.
+2. **Follow-up:** collect remarks, caveats, needs and comment decisions on each paragraph, to prepare
+   corrigenda and amendments and to make the 3rd generation easier to write.
+
+It works on a single JSON file, or on a committee's shared database in the cloud.
+It must stay simple to use: a drafter who is not a programmer needs no training for the basics.
+
+**Read `SPEC.md` before any feature work.** It holds the data model, the workflows, the phases and the
+decisions. When a decision is made or a phase lands, update `SPEC.md` in the same change.
+
+# Commands
+
+```
+uv sync                                    # install everything
+uv run normia examples/garden_sheds.json   # run the application
+uv run pytest                              # tests (no display needed)
+uv run ruff format && uv run ruff check    # format and lint
+uv add <package>                           # add a dependency (--dev for tools)
+```
+
+Always go through `uv`; never call `pip`.
+
+# Layout
+
+```
+src/normia/core/      models, tree operations, checks, storage; later: exports, imports, sync
+src/normia/gui/       PySide6: main window, tree, editor
+tests/                test_core.py, test_gui.py
+tests/data/schemas/   one frozen file per released format version
+examples/             invented documents only
+references/           local copies of real standards, ignored by git
+```
+
+# Tech stack
+
+- Python 3.12 or later, `uv`, `pydantic` v2, `PySide6` (the `PySide6-Essentials` wheel).
+- Exports: pure Python libraries (`reportlab`, `python-docx`), so that PyInstaller builds cleanly
+  without native C/GTK libraries.
+- Shared database: PostgreSQL behind a web API. The desktop application never connects to Postgres.
+
+# Vocabulary
+
+- **Standard:** one document, such as one Eurocode part or one national annex.
+- **Section:** a clause or subclause with its complete number, such as `8.2.1` or `A.3`. Sections nest.
+- **Article:** one numbered paragraph, quoted as `8.2.1(3)`. It is the unit of editing, comments and
+  history.
+- **Notes** are published with the paragraph. **Rationale** is background for drafters and is never
+  published.
+
+# Rules
+
+1. **Core without Qt.** Nothing in `src/normia/core/` may import `PySide6`; a test checks it.
+   Business rules belong in the core, where they can be tested without a window.
+2. **Copyright.** CEN, ISO and national standards are copyrighted, and committee papers are
+   confidential. Never commit their text, not even in a test, an example or a commit message. Use
+   invented text.
+3. **Identity.** A node's `id` never changes and is never reused. The number is only a label: never use
+   it as a key.
+4. **Numbers are never changed silently.** Other texts quote them. Renumbering must be an explicit
+   action of the user.
+5. **File format.** Every file carries `kind` and an integer `schema`. A format change needs a new
+   version, a translation from the previous one in `storage.py` and a frozen example file. Never edit
+   or remove an existing translation or example. Files from a newer version are refused.
+6. **Never lose text.** Imports report what they could not read, saves are atomic, unknown fields are
+   refused instead of dropped.
+7. **Paths.** Use `pathlib.Path`, and `platformdirs` for user configuration and data. Never hardcode
+   `/` or `\`. Open text files with an explicit `encoding="utf-8"`.
+8. **Window layout.** Searchable tree on the left; editor and metadata inspector on the right.
+9. **Tests.** Every feature and every bug fix comes with a test.
+
+# Build and release (phase 6)
+
+- PyInstaller bundles, built by GitHub Actions on each platform.
+- `.deb` and `.AppImage` (Linux), Inno Setup `.exe` (Windows), `.dmg` (macOS).
+- `.gitignore` excludes `*.spec`: allow the PyInstaller file explicitly when it is added.

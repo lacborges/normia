@@ -1,0 +1,135 @@
+"""Searchable tree of the standard."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt, Signal
+from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import QLineEdit, QTreeView, QVBoxLayout, QWidget
+
+from normia.core.models import Section, Standard
+from normia.core.outline import Entry, matches, walk
+
+ID_ROLE = Qt.ItemDataRole.UserRole + 1
+EXCERPT = 70
+
+
+def label(entry: Entry) -> str:
+    node = entry.node
+    if isinstance(node, Standard):
+        return " – ".join(part for part in (node.code, node.title) if part) or "Untitled standard"
+    if isinstance(node, Section):
+        return f"{node.number}  {node.title or 'Untitled section'}".strip()
+    text = node.title or " ".join(node.body.split()) or "Empty article"
+    if len(text) > EXCERPT:
+        text = text[:EXCERPT].rstrip() + "…"
+    return f"({node.number})  {text}"
+
+
+class _Filter(QSortFilterProxyModel):
+    """Keeps matching nodes, their parents, and everything inside a matching section."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setRecursiveFilteringEnabled(True)
+        self.setAutoAcceptChildRows(True)
+        self.query = ""
+        self.edited: str | None = None  # stays visible even if it stops matching
+        self.entries: dict[str, Entry] = {}
+
+    def set_query(self, query: str) -> None:
+        self.query = query.strip()
+        self.edited = None
+        self.invalidate()
+
+    def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
+        if not self.query:
+            return True
+        key = self.sourceModel().index(row, 0, parent).data(ID_ROLE)
+        if key is not None and key == self.edited:
+            return True
+        entry = self.entries.get(key)
+        # The root must not match by itself: it would pull in the whole document.
+        return entry is not None and entry.parent is not None and matches(entry, self.query)
+
+
+class StandardTree(QWidget):
+    selected = Signal(object)  # UUID of the node, or None
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.search = QLineEdit(
+            placeholderText="Search number, text or tag", clearButtonEnabled=True
+        )
+        self.search.textChanged.connect(self._filter_changed)
+        self.view = QTreeView(headerHidden=True, uniformRowHeights=True)
+        self.view.setEditTriggers(QTreeView.EditTrigger.NoEditTriggers)
+        self._model = QStandardItemModel(self)
+        self._filter = _Filter(self)
+        self._filter.setSourceModel(self._model)
+        self.view.setModel(self._filter)
+        self.view.selectionModel().currentChanged.connect(lambda *_: self._emit_selected())
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.search)
+        layout.addWidget(self.view)
+        self._items: dict[str, QStandardItem] = {}
+        self._rebuilding = False
+
+    def selected_id(self) -> UUID | None:
+        value = self.view.currentIndex().data(ID_ROLE)
+        return UUID(value) if value else None
+
+    def show_standard(self, standard: Standard, select: UUID, *, fresh: bool = False) -> None:
+        """Rebuild the tree; open branches stay open unless the document is a new one."""
+        expanded = set() if fresh else {k for k in self._items if self._is_expanded(k)}
+        self._rebuilding = True
+        if fresh:
+            self.search.clear()
+        self._model.clear()
+        self._items = {}
+        self._filter.entries = {}
+        for entry in walk(standard):
+            key = str(entry.node.id)
+            item = QStandardItem(label(entry))
+            item.setData(key, ID_ROLE)
+            self._items[key] = item
+            self._filter.entries[key] = entry
+            above = self._items[str(entry.parent.id)] if entry.parent else self._model
+            above.appendRow(item)
+        for key in expanded | {str(standard.id)}:
+            if key in self._items:
+                self.view.setExpanded(self._index(key), True)
+        self._rebuilding = False
+        self.select(select)
+
+    def refresh(self, entry: Entry) -> None:
+        key = str(entry.node.id)
+        self._filter.edited = key
+        self._items[key].setText(label(entry))
+
+    def select(self, node_id: UUID) -> None:
+        key = str(node_id)
+        if not self._index(key).isValid():
+            self.search.clear()  # the node is hidden by the search
+        index = self._index(key)
+        self.view.setCurrentIndex(index)
+        self.view.scrollTo(index)
+        self._emit_selected()
+
+    def _index(self, key: str) -> QModelIndex:
+        return self._filter.mapFromSource(self._items[key].index())
+
+    def _is_expanded(self, key: str) -> bool:
+        return self.view.isExpanded(self._index(key))
+
+    def _filter_changed(self, query: str) -> None:
+        self._filter.set_query(query)
+        if query.strip() and not self._rebuilding:
+            self.view.expandAll()
+        self._emit_selected()
+
+    def _emit_selected(self) -> None:
+        if not self._rebuilding:
+            self.selected.emit(self.selected_id())
