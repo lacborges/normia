@@ -90,6 +90,7 @@ from normia.gui.versions import VersionsPanel
 
 FILE_FILTER = "normia documents (*.json)"
 WORD_FILTER = "Word documents (*.docx)"
+TABLE_FILTER = "Comment tables (*.docx *.pdf)"
 PICTURE_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.tif *.tiff *.wmf *.emf)"
 
 
@@ -208,7 +209,9 @@ class MainWindow(QMainWindow):
         self.import_newer_action = action("&Newer version from Word…", self.import_newer)
         self.save_version_action = action("Save as a &version…", self.save_version)
         self.import_earlier_action = action("&Earlier draft from Word…", self.import_earlier)
-        self.import_comments_action = action("&Comment table from Word…", self.import_comments)
+        self.import_comments_action = action(
+            "&Comment table from Word or PDF…", self.import_comments
+        )
         self.quit_action = action("&Quit", self.close, "Ctrl+Q")
         self.add_article_action = action("Add &article", self.add_article, "Ctrl+Return")
         self.add_section_action = action("Add &section", self.add_section, "Ctrl+Shift+Return")
@@ -432,10 +435,10 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _dropped(event) -> list[Path]:
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
-        return [p for p in paths if p.suffix.casefold() in (".docx", ".json")]
+        return [p for p in paths if p.suffix.casefold() in (".docx", ".pdf", ".json")]
 
     def open_dropped(self, paths: list[Path]) -> None:
-        words = [path for path in paths if path.suffix.casefold() == ".docx"]
+        words = [path for path in paths if path.suffix.casefold() in (".docx", ".pdf")]
         if words:
             self.import_files(words)
         elif paths:
@@ -746,7 +749,7 @@ class MainWindow(QMainWindow):
                 self, "Import comments", "First open or import the draft that was commented on."
             )
             return
-        name, _ = QFileDialog.getOpenFileName(self, "Import comments", self._folder(), WORD_FILTER)
+        name, _ = QFileDialog.getOpenFileName(self, "Import comments", self._folder(), TABLE_FILTER)
         if name:
             self.import_comments_from(Path(name))
 
@@ -764,8 +767,7 @@ class MainWindow(QMainWindow):
         if not self._choose_draft(added):
             return
         shift = find_places(added, self._draft_of(added))
-        self.standard.comment_rounds.append(added)
-        self.standard.comment_rounds.sort(key=lambda group: group.date)
+        comments.add_round(self.standard, added)
         self._open_side(self.comments)
         self.tree.select(self.standard.id)
         self._comments_edited()
@@ -809,7 +811,7 @@ class MainWindow(QMainWindow):
 
     def _update_round(self, same: CommentRound, copy: CommentRound) -> None:
         title = same.title
-        update = comments.update_round(same, copy)
+        update = comments.update_round(self.standard, same, copy)
         if update.added:
             extra = CommentRound(baseline_id=same.baseline_id, comments=update.added)
             find_places(extra, self._draft_of(same))

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 from normia.core import storage
 from normia.core.exports import ExportOptions, write_markdown, write_word
 from normia.core.importing.draft import import_draft
+from normia.core.importing.pdf_table import read_tables
 from normia.core.models import Article, Section, Standard
 from normia.core.pdf import write_pdf
 from normia.gui.main_window import MainWindow
@@ -40,6 +41,7 @@ def run_self_test(folder: Path) -> int:
         again = import_draft(folder / "test.docx").standard
         if again.sections[0].articles[0].number != "1":
             raise RuntimeError("the Word file was not read correctly")
+        read_tables(folder / "test.pdf", 8)  # has no such table, but must be readable
         window = MainWindow()
         window.show()
         if not window.open_path(folder / "test.json"):

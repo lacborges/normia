@@ -21,6 +21,7 @@ from normia.core.models import (
     Standard,
 )
 from normia.core.outline import find, walk
+from normia.core.pictures import LINK
 
 
 class View(StrEnum):
@@ -203,7 +204,25 @@ def find_same_round(standard: Standard, copy: CommentRound) -> CommentRound | No
     return None
 
 
-def update_round(group: CommentRound, copy: CommentRound) -> Update:
+def add_round(standard: Standard, group: CommentRound) -> None:
+    standard.comment_rounds.append(group)
+    standard.comment_rounds.sort(key=lambda g: g.date)
+    group.give_pictures(standard)
+
+
+def _take_better_text(mine: Comment, other: Comment) -> None:
+    """Formulas and pictures are lost in a PDF table. The Word copy of it still has them."""
+    for name in ("text", "proposal"):
+        old, new = getattr(mine, name), getattr(other, name)
+        if _richness(new) > _richness(old):
+            setattr(mine, name, new)
+
+
+def _richness(text: str) -> int:
+    return text.count("$") + len(LINK.findall(text))
+
+
+def update_round(standard: Standard, group: CommentRound, copy: CommentRound) -> Update:
     """Merge another copy of the same table. Earlier decisions go to the history.
 
     ``copy.comments`` that are new are added without a place.
@@ -221,20 +240,30 @@ def update_round(group: CommentRound, copy: CommentRound) -> Update:
             update.added.append(other)
             continue
         met.add(mine.id)
+        _take_better_text(mine, other)
+        if _is_unanswered(other):
+            continue  # the table as it was sent out
         if _same_decision(mine, other) or any(_same_decision(h, other) for h in mine.history):
             continue
         update.changed.append(mine)
-        if is_older:
+        if is_older and not _is_unanswered(mine):
             record = _record(other, copy)
             mine.history = sorted([*mine.history, record], key=lambda h: h.date)
         else:
-            mine.history = [*mine.history, _record(mine, group)]
+            if not _is_unanswered(mine):
+                mine.history = [*mine.history, _record(mine, group)]
             mine.decision = other.decision
             mine.observations = other.observations
     group.comments.extend(update.added)
+    copy.give_pictures(standard)
     if not is_older:
         group.title, group.date, group.saved = copy.title, copy.date, copy.saved
     return update
+
+
+def _is_unanswered(comment: Comment) -> bool:
+    nothing = comment.decision in (Decision.OPEN, Decision.TO_CHECK)
+    return nothing and not comment.observations.strip()
 
 
 def _same_decision(first: Comment | EarlierDecision, second: Comment) -> bool:

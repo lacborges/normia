@@ -222,12 +222,12 @@ that can be edited for each import.
 
 The enquiry ballot result is also available as a PDF file. It contains the votes and the same comments before
 they were answered: 178 of the 181 were matched automatically. This makes it a good test for reading comment
-tables from PDF, with the Word table as the reference.
+tables from PDF, with the Word table as the reference (done, see 5.5).
 
 Versions 24 and 25 lie between the final draft and the enquiry. They have no comment table, and are useful to
 test the comparison of drafts.
 
-### 5.5 Built: comment tables from Word
+### 5.5 Built: comment tables from Word and PDF
 
 - Each comment is attached to its paragraph, or to the paragraph that contains the table, figure or formula
   it names. If the place does not exist in the draft, it goes to the nearest clause above and is marked.
@@ -244,7 +244,18 @@ test the comparison of drafts.
 - The three rounds of the pilot together: 613 comments, 574 placed exactly in their own draft, 31 on text that
   no longer exists.
 
-Not built yet: following "see" references, and tables in PDF files.
+PDF tables:
+
+- The cells are found from the lines drawn around them, so page headers, footnotes and the stamp with the
+  name of the person who downloaded the file stay outside. Tables without lines and scanned pages are refused.
+- A row cut by the end of a page becomes one comment again: the first row of a page without a label and a type
+  goes on from the page before.
+- Enquiry round of the pilot: all 181 comments found, and 156 placed exactly, the same as from the Word table.
+- A table without any answer gives open comments. The answered Word table is then recognised as another copy
+  and completes it. An unanswered copy never replaces an answer, whatever the dates of the files.
+- Formulas and pictures are not read from PDF. If the Word copy has them, its text replaces the one from PDF.
+
+Not built yet: following "see" references, and the votes of a ballot result.
 
 ## 6. Follow-up after publication
 
@@ -405,7 +416,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 |---|---|---|
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
 | 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview, pictures and undo built |
-| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, versions and all exports built |
+| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, comment tables from PDF, versions and all exports built |
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |

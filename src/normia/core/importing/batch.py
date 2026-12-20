@@ -1,4 +1,4 @@
-"""Import a set of Word files at once: several versions of a text and their comment tables."""
+"""Import a set of files at once: several versions of a text and their comment tables."""
 
 from __future__ import annotations
 
@@ -6,16 +6,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from normia.core.baselines import Comparison, add_newer_version, as_standard, baseline_of
-from normia.core.comments import find_same_round, suggest_draft, update_round
-from normia.core.importing.comments import find_places, is_comment_table, read_comments
+from normia.core.comments import add_round, find_same_round, suggest_draft, update_round
+from normia.core.importing.comments import (
+    find_places,
+    is_comment_table,
+    is_pdf,
+    read_comments,
+)
 from normia.core.importing.draft import Remark, import_draft
-from normia.core.importing.word import Changes, count_changes, open_word
+from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
 from normia.core.models import Baseline, CommentRound, Decision, Standard
 
 
 @dataclass
 class WordSource:
-    """A Word file as the user sees it before the import."""
+    """A file as the user sees it before the import."""
 
     path: Path
     is_comments: bool
@@ -27,6 +32,12 @@ class WordSource:
 
 def inspect(path: Path) -> WordSource:
     """Find out what a file is, from its content."""
+    if is_pdf(path):
+        try:
+            saved = read_comments(path).saved
+        except ImportFailed as error:
+            raise ImportFailed(f"{error} Drafts can only be imported from Word so far.") from error
+        return WordSource(path, True, saved, 0, path.stem)
     document = open_word(path)
     saved = document.core_properties.modified
     return WordSource(
@@ -90,7 +101,7 @@ def _add_table(result: BatchResult, source: WordSource) -> None:
     group = read_comments(source.path)
     same = find_same_round(standard, group)
     if same is not None:
-        update = update_round(same, group)
+        update = update_round(standard, same, group)
         if update.added:
             extra = CommentRound(comments=update.added)
             find_places(extra, as_standard(standard, baseline_of(standard, same)))
@@ -102,8 +113,7 @@ def _add_table(result: BatchResult, source: WordSource) -> None:
     baseline = _choose(standard, group)
     group.baseline_id = baseline.id if baseline else None
     find_places(group, as_standard(standard, baseline))
-    standard.comment_rounds.append(group)
-    standard.comment_rounds.sort(key=lambda g: g.date)
+    add_round(standard, group)
     exact = sum(comment.place_is_certain for comment in group.comments)
     unclear = sum(c.decision is Decision.TO_CHECK for c in group.comments)
     result.messages.append(

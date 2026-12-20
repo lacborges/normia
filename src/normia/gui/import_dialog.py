@@ -1,4 +1,4 @@
-"""Import several Word files in one step."""
+"""Import several files in one step."""
 
 from __future__ import annotations
 
@@ -22,23 +22,25 @@ from PySide6.QtWidgets import (
 )
 
 from normia.core.importing.batch import WordSource, inspect
+from normia.core.importing.comments import is_pdf
 from normia.core.importing.word import Changes, ImportFailed
 
-WORD_FILTER = "Word documents (*.docx)"
+FILTER = "Drafts and comment tables (*.docx *.pdf)"
 
 
 class ImportDialog(QDialog):
     def __init__(self, folder: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Import from Word")
+        self.setWindowTitle("Import drafts and comments")
         self.resize(980, 460)
         self._folder = folder
         self.sources: list[WordSource] = []
 
         explanation = QLabel(
             "Add all the files of one standard: its drafts and the tables with the comments on "
-            "them. normia recognises what each file is, puts the drafts in order, and finds the "
-            "draft each table is about. Short names make the versions easier to read.",
+            "them. Comment tables can also be PDF files. normia recognises what each file is, puts "
+            "the drafts in order, and finds the draft each table is about. Short names "
+            "make the versions easier to read.",
             wordWrap=True,
         )
         add = QPushButton("Add files…")
@@ -74,7 +76,7 @@ class ImportDialog(QDialog):
         self._fill()
 
     def _browse(self) -> None:
-        names, _ = QFileDialog.getOpenFileNames(self, "Add files", self._folder, WORD_FILTER)
+        names, _ = QFileDialog.getOpenFileNames(self, "Add files", self._folder, FILTER)
         self.add([Path(name) for name in names])
 
     def add(self, paths: list[Path]) -> None:
@@ -113,6 +115,7 @@ class ImportDialog(QDialog):
             kind = QComboBox()
             kind.addItems(["Version of the text", "Comment table"])
             kind.setCurrentIndex(source.is_comments)
+            kind.setEnabled(not is_pdf(source.path))
             kind.activated.connect(lambda index, s=source: self._set_kind(s, bool(index)))
             self.table.setCellWidget(row, 1, kind)
             name = QLineEdit(source.name)

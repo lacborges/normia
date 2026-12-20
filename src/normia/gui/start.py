@@ -34,7 +34,7 @@ class StartPage(QWidget):
         head.addLayout(names, 1)
 
         self.import_button = self._card(
-            "Import from Word\nDrafts and comment tables, as many as you have",
+            "Import\nDrafts (Word) and comment tables (Word, PDF), as many as you have",
             self.import_requested,
         )
         self.open_button = self._card("Open\nA normia document", self.open_requested)

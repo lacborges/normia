@@ -9,7 +9,7 @@ from __future__ import annotations
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 
 class _Model(BaseModel):
@@ -102,6 +102,15 @@ class CommentRound(_Model):
     saved: str = ""  # when the latest imported copy was last saved, orders the copies
     baseline_id: UUID | None = None  # the earlier draft commented on, None for the current text
     comments: list[Comment] = Field(default_factory=list)
+    # Only between the import of a table and adding it to a standard, never in a file.
+    _pictures: dict[str, Picture] = PrivateAttr(default_factory=dict)
+
+    def take_pictures(self, pictures: dict[str, Picture]) -> None:
+        self._pictures = pictures
+
+    def give_pictures(self, standard: Standard) -> None:
+        standard.pictures = {**self._pictures, **standard.pictures}
+        self._pictures = {}
 
 
 class Kind(StrEnum):

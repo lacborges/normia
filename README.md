@@ -38,8 +38,8 @@ pip install -r requirements.txt
 normia examples/garden_sheds.json
 ```
 
-To import your own files, click **Import from Word** on the start page and add all the drafts and comment tables
-of one standard. When a new draft arrives later, use **File > Import > Newer version from Word**.
+To import your own files, click **Import** on the start page and add all the drafts (Word) and comment
+tables (Word or PDF) of one standard. When a new draft arrives later, use **File > Import > Newer version from Word**.
 
 ## Contribute
 

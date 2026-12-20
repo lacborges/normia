@@ -161,11 +161,11 @@ def test_copies_of_a_table_keep_the_history(current):
 
     newer = copy_of_table("C", "2021-05", [yes, no, yes, yes])
     assert comments.find_same_round(current, newer) is group
-    update = comments.update_round(group, newer)
+    update = comments.update_round(current, group, newer)
     assert (len(update.changed), len(update.added), update.is_older) == (1, 1, False)
     assert (group.title, len(group.comments)) == ("C", 4)
 
-    older = comments.update_round(group, copy_of_table("A", "2021-01", [yes, later, yes]))
+    older = comments.update_round(current, group, copy_of_table("A", "2021-01", [yes, later, yes]))
     assert older.is_older
     changed = group.comments[1]
     assert changed.decision is Decision.REFUSED
@@ -173,7 +173,9 @@ def test_copies_of_a_table_keep_the_history(current):
         ("A", Decision.OPEN),
         ("B", Decision.ACCEPTED),
     ]
-    again = comments.update_round(group, copy_of_table("C", "2021-05", [yes, no, yes, yes]))
+    again = comments.update_round(
+        current, group, copy_of_table("C", "2021-05", [yes, no, yes, yes])
+    )
     assert again.changed == again.added == []
 
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
+from normia.core.importing.pdf_table import PdfTables, read_tables
 from normia.core.importing.word import Changes, ImportFailed, Table, open_word, read_word
 from normia.core.models import Article, Comment, CommentRound, Decision, Section, Standard
 from normia.core.outline import walk
@@ -240,6 +241,11 @@ def find_places(group: CommentRound, standard: Standard) -> int:
 
 def read_comments(path: Path) -> CommentRound:
     """Read the table only. The places still have to be found."""
+    if is_pdf(path):
+        table = read_tables(path, COLUMNS)
+        date = re.search(r"\d{4}-\d\d-\d\d", table.beside)
+        saved = table.saved or (date[0] if date else "")
+        return _round(path.stem, date[0] if date else "", saved, _comment_rows(table))
     word = read_word(path, Changes.ACCEPTED)
     rows = [
         row
@@ -249,20 +255,41 @@ def read_comments(path: Path) -> CommentRound:
         if len(row) == COLUMNS and any(cell.strip() for cell in row)
     ]
     rows = [row for row in rows if not _is_heading(row)]
-    if not rows:
-        raise ImportFailed(
-            f"No comments were found. The file needs a table with the {COLUMNS} columns of the "
-            "CEN and ISO comment template."
-        )
-    title, date = path.stem, ""
+    date = ""
     for section in open_word(path).sections:
         cells = [c.text for table in section.header.tables for row in table.rows for c in row.cells]
         found = next((m for c in cells if (m := re.search(r"\d{4}-\d\d-\d\d", c))), None)
         if found:
             date = found[0]
             break
+    result = _round(path.stem, date, word.saved, rows)
+    result.take_pictures(word.pictures)
+    return result
+
+
+def _round(title: str, date: str, saved: str, rows: list[list[str]]) -> CommentRound:
+    if not rows:
+        raise ImportFailed(
+            f"No comments were found. The file needs a table with the {COLUMNS} columns of the "
+            "CEN and ISO comment template."
+        )
     comments = [_comment(row) for row in rows]
-    return CommentRound(title=title, date=date, saved=word.saved, comments=comments)
+    if not any(comment.observations for comment in comments):
+        for comment in comments:  # the table was sent out before the committee answered
+            comment.decision = Decision.OPEN
+    return CommentRound(title=title, date=date, saved=saved, comments=comments)
+
+
+def is_pdf(path: Path) -> bool:
+    return path.suffix.casefold() == ".pdf"
+
+
+def _comment_rows(table: PdfTables) -> list[list[str]]:
+    """The rows below the titles. A ballot result has other tables before them."""
+    start = next((i for i, row in enumerate(table.rows) if _is_heading(row)), None)
+    if start is None:
+        return []
+    return [row for row in table.rows[start:] if not _is_heading(row)]
 
 
 def is_comment_table(document) -> bool:

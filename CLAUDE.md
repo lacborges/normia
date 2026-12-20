@@ -56,6 +56,7 @@ references/           local copies of real standards, ignored by git
 - Python 3.12 or later, `uv`, `pydantic` v2, `PySide6` (the `PySide6-Essentials` wheel).
 - Formulas: `ziamath` (LaTeX to SVG). Pictures: `pillow`. No web engine: it would triple the size of the
   installers.
+- Comment tables from PDF: `pypdfium2`, only used in `core/importing/pdf_table.py`
 - Exports: pure Python libraries (`reportlab`, `python-docx`), so that PyInstaller builds cleanly
   without native C/GTK libraries.
 - Shared database: PostgreSQL behind a web API. The desktop application never connects to Postgres.

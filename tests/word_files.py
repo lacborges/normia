@@ -6,6 +6,9 @@ from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from docx.shared import Inches
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate
 
 NS = nsdecls("w", "m")
 
@@ -97,11 +100,47 @@ ROWS = [
 ]
 
 
+TITLES = ("MB", "Line", "Clause", "Paragraph", "Type", "Comments", "Proposed change", "Obs.")
+
+
 def make_comments(path, rows=ROWS) -> None:
     document = Document()
     table = document.add_table(rows=0, cols=8)
-    titles = ("MB", "Line", "Clause", "Paragraph", "Type", "Comments", "Proposed change", "Obs.")
-    for row in (titles, *rows):
+    for row in (TITLES, *rows):
         for cell, text in zip(table.add_row().cells, row, strict=True):
             cell.text = text
     document.save(str(path))
+
+
+def make_pdf_comments(path, rows=ROWS, stamp="", lines=True, rest=()) -> None:
+    """The same table as a PDF, with a note and a stamp on every page.
+
+    ``rest`` are the rows of a second page. No line is drawn between the pages.
+    """
+
+    def outside(canvas, document):
+        canvas.drawString(40, 570, "Date: 2026-02-03")
+        canvas.drawString(40, 10, stamp)
+
+    style = getSampleStyleSheet()["Normal"]
+    content = []
+    for part in (rows, rest) if rest else (rows,):
+        cells = [
+            [Paragraph(text.replace("\n", "<br/>"), style) for text in row]
+            for row in (TITLES, *part)
+        ]
+        table = LongTable(cells, colWidths=(55, 40, 50, 60, 40, 180, 180, 120))
+        if lines:
+            end = -2 if rest and part is rows else -1
+            table.setStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LINEABOVE", (0, 0), (-1, -1), 0.5, "black"),
+                    ("LINEBELOW", (0, 0), (-1, end), 0.5, "black"),
+                    ("LINEBEFORE", (0, 0), (-1, -1), 0.5, "black"),
+                    ("LINEAFTER", (0, 0), (-1, -1), 0.5, "black"),
+                ]
+            )
+        content += [table, PageBreak()]
+    pages = SimpleDocTemplate(str(path), pagesize=landscape(A4), topMargin=40, bottomMargin=40)
+    pages.build(content, onFirstPage=outside, onLaterPages=outside)
