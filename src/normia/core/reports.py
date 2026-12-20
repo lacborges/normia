@@ -210,7 +210,8 @@ def write_changes(
     writer.title(
         f"Draft {purpose.value}",
         f"Working document of {date}, not a published text. Removed words are struck out, added "
-        f"words are underlined, and changed formulas are in square brackets. {OMITTED} stands for text without a change.",
+        "words are underlined, and changed formulas are in square brackets. "
+        f"{OMITTED} stands for text without a change.",
     )
     if changes:
         widths = [Mm(22), Mm(90), Mm(90), Mm(65)]

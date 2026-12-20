@@ -79,6 +79,10 @@ A national annex is a separate Standard linked to its parent. Each of its articl
 parent article it completes, and gives the national choice: recommended value kept, other value, or
 extra information. A side-by-side view shows the parent paragraph with the choices of each country.
 
+The link uses the permanent `id` of the parent article, so it survives renumbering. If the parent text changes,
+the annexes that depend on it are marked to be checked. Confirmed as a requirement on 2026-12-20; how the
+annexes are stored is open, see Q9.
+
 ## 4. Importing existing texts
 
 Most sources are PDF, some are Word. Word is always preferred when both exist, because its structure and
@@ -365,6 +369,7 @@ while they are cheap to fix.
 | Q3 | Who runs the server, and which accounts do the committee members already have? | Phase 4 |
 | Q4 | Under which conditions do CEN and the national bodies allow the texts to be stored and shared? | Phase 4 |
 | Q6 | Must several languages of the same standard be linked paragraph by paragraph? | Phase 3 |
+| Q9 | Are the annexes kept in the same file as the parent, or in one file per country? | Phase 3 |
 | Q8 | Can the published EN 1993-1-10 and its 2025 amendment draft be obtained? The latest comments refer to them | Phase 3 |
 
 ## 14. Decisions
