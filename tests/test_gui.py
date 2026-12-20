@@ -2,7 +2,7 @@ import base64
 
 import pytest
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QToolButton
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMessageBox, QToolButton
 from test_markup import png
 from word_files import ROWS, make_comments, make_draft
 
@@ -25,6 +25,7 @@ from normia.core.models import (
 from normia.core.observations import propose
 from normia.core.overview import Task
 from normia.core.settings import load_settings
+from normia.gui.about import AboutDialog, normia_version
 from normia.gui.annexes import AnnexDialog
 from normia.gui.export_dialog import ExportDialog
 from normia.gui.import_dialog import ImportDialog
@@ -32,6 +33,7 @@ from normia.gui.main_window import MainWindow
 from normia.gui.observations import ProposalDialog
 from normia.gui.reasons import ReasonsDialog
 from normia.gui.richtext import picture_png
+from normia.gui.selftest import run_self_test
 from normia.gui.theme import is_dark
 
 
@@ -767,3 +769,15 @@ def test_export_from_the_window(window, monkeypatch, tmp_path, ending):
     window.export_as(dialog.ending(), dialog.options())
     assert (tmp_path / f"out{ending}").stat().st_size > 100
     assert shown[0].startswith("3 articles")
+
+
+def test_self_test_of_the_installers(qtbot, tmp_path):
+    assert run_self_test(tmp_path) == 0
+    assert (tmp_path / "result.txt").read_text(encoding="utf-8") == "OK\n"
+    assert (tmp_path / "window.png").stat().st_size > 1000
+
+
+def test_about(window):
+    text = " ".join(label.text() for label in AboutDialog(window).findChildren(QLabel))
+    assert f"normia {normia_version()}" in text
+    assert normia_version()[0].isdigit()

@@ -228,3 +228,6 @@ __marimo__/
 *.doc
 *.docx
 /.venv-test/
+!/packaging/normia.spec
+/packaging/generated/
+/installers/

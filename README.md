@@ -9,7 +9,18 @@ with proposed texts, links the national annexes to the standard, exports to Word
 everything in one JSON file. Exports, PDF imports and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
-## Try it
+## Install
+
+The installers are on the Releases page of the repository: `.exe` for Windows, `.dmg` for macOS 14 or later, and
+`.deb` for Ubuntu 22.04, Debian 12 or later. They contain everything, so Python is not needed.
+
+They are not signed yet, so the system warns at the first start:
+
+- **Windows:** choose **More info**, then **Run anyway**.
+- **macOS:** try to open normia once, then go to **System Settings > Privacy & Security** and choose
+  **Open Anyway**.
+
+## Try it from the source code
 
 Install [uv](https://docs.astral.sh/uv/), then:
 

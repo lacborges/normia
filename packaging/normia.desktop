@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=normia
+Comment=Write standards paragraph by paragraph and follow their evolution
+Comment[fr]=Rédiger des normes paragraphe par paragraphe et suivre leur évolution
+Exec=normia %f
+Icon=normia
+Terminal=false
+Categories=Office;
+StartupWMClass=normia

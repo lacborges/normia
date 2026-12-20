@@ -409,10 +409,10 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
-| 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | |
+| 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | `.deb` tested; Windows and macOS prepared |
 
-Simple test builds for Windows and macOS should come earlier than phase 6, to find platform problems
-while they are cheap to fix.
+The installers were prepared before phase 4, to find problems on Windows and macOS early. They are not signed:
+Windows and macOS warn the user at the first start. Signing needs a paid certificate for each system (Q10).
 
 ## 13. Open questions
 
@@ -421,6 +421,7 @@ while they are cheap to fix.
 | Q3 | Who runs the server, and which accounts do the committee members already have? | Phase 4 |
 | Q4 | Under which conditions do CEN and the national bodies allow the texts to be stored and shared? | Phase 4 |
 | Q6 | Must several languages of the same standard be linked paragraph by paragraph? | Phase 3 |
+| Q10 | Who pays for and holds the certificates to sign the Windows and macOS installers? | Phase 6 |
 | Q8 | Can the published EN 1993-1-10 and its 2025 amendment draft be obtained? The latest comments refer to them | Phase 3 |
 
 ## 14. Decisions

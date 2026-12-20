@@ -71,6 +71,7 @@ from normia.core.reports import (
 )
 from normia.core.settings import load_settings, save_settings
 from normia.core.undo import UndoHistory
+from normia.gui.about import AboutDialog
 from normia.gui.annexes import AnnexDialog, AnnexesPanel, ChoicesTable
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
@@ -309,6 +310,8 @@ class MainWindow(QMainWindow):
                 annex_menu.addAction(action(text, slot))
             else:
                 annex_menu.addSeparator()
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction(action("&About normia", lambda: AboutDialog(self).exec()))
         self.tree.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.tree.view.addActions(
             [*structure, self.up_action, self.down_action, self.delete_action]

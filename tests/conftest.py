@@ -1,10 +1,12 @@
 import os
+import sys
 
 import pytest
 
 from normia.core.models import Article, Section, Standard
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform == "linux":  # on Windows and macOS the hidden mode has no fonts
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture

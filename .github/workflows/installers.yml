@@ -1,0 +1,123 @@
+# Builds the installers and puts them into a draft on the Releases page.
+# Starts only when a version tag is pushed, because the repository has a limited number of
+# build minutes, and those on macOS count several times.
+name: Installers
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false # a problem on one system must not hide the others
+      matrix:
+        include:
+          - { name: windows, runner: windows-latest }
+          - { name: macos-apple-silicon, runner: macos-latest }
+          - { name: macos-intel, runner: macos-15-intel }
+          # An older Linux, so that the program also runs on older computers.
+          - { name: linux, runner: ubuntu-22.04 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+
+      - name: Libraries for the window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+
+      - name: Install
+        run: uv sync --locked
+      - name: The tag must be the version in pyproject.toml
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "$TAG" = "v$(uv version --short)"
+      - name: Test
+        run: uv run pytest -q
+
+      - name: Build the program
+        run: |
+          uv run python packaging/prepare.py
+          uv run pyinstaller packaging/normia.spec --noconfirm --log-level WARN
+
+      - name: Test the program (Linux and macOS)
+        if: runner.os != 'Windows'
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'offscreen' || 'cocoa' }}
+        run: |
+          program=dist/normia/normia
+          test "$RUNNER_OS" = Linux || program=dist/normia.app/Contents/MacOS/normia
+          "$program" --self-test self-test || { cat self-test/result.txt; exit 1; }
+      - name: Test the program (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $run = Start-Process dist\normia\normia.exe "--self-test self-test" -Wait -PassThru
+          Get-Content self-test\result.txt
+          exit $run.ExitCode
+
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: packaging/linux.sh dist/normia installers
+      - name: Package for macOS
+        if: runner.os == 'macOS'
+        run: packaging/macos.sh dist/normia.app installers
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = Get-Content packaging\generated\version.txt
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" packaging\windows.iss
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: installers/*
+          if-no-files-found: error
+      - name: Keep the picture of the window
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: self-test-${{ matrix.name }}
+          path: self-test/
+          if-no-files-found: ignore
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+      - name: Make a draft, which a person publishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          rm -rf files/self-test-*
+          (cd files && find . -type f -exec mv {} . \; && find . -type d -empty -delete)
+          (cd files && sha256sum -- * > checksums.txt)
+          gh release create "$TAG" files/* --draft --title "normia ${TAG#v}" --generate-notes

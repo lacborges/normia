@@ -96,8 +96,20 @@ references/           local copies of real standards, ignored by git
 11. **Settings** are for this computer only and never hold content of a document. Tests use their own folder.
 12. **Tests.** Every feature and every bug fix comes with a test.
 
-# Build and release (phase 6)
+# Build and release
 
-- PyInstaller bundles, built by GitHub Actions on each platform.
-- `.deb` and `.AppImage` (Linux), Inno Setup `.exe` (Windows), `.dmg` (macOS).
-- `.gitignore` excludes `*.spec`: allow the PyInstaller file explicitly when it is added.
+```
+uv run python packaging/prepare.py                      # icons, licences, version
+uv run pyinstaller packaging/normia.spec --noconfirm    # dist/normia
+dist/normia/normia --self-test some_folder              # result.txt must say OK
+packaging/linux.sh dist/normia installers               # .deb (macos.sh: .dmg, windows.iss: .exe)
+```
+
+- `.github/workflows/installers.yml` does this on Windows, macOS (both processors) and Linux when a version tag
+  is pushed, and puts the installers into a **draft** on the Releases page.
+- To release: `uv version --bump minor`, commit, then tag the commit with `v` and the version. The tag must be
+  the version in `pyproject.toml`.
+- Build minutes are limited and macOS counts several times: do not build at every push, and never push a tag
+  without being asked.
+- The self-test runs the packaged program. Extend `gui/selftest.py` when a new library needs its own data files.
+- The installers are not signed yet. An `.AppImage` is planned but not built.
