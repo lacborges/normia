@@ -152,6 +152,17 @@ class Observation(_Model):
     targets: list[UUID] = Field(default_factory=list)  # empty: the whole document
     comment_id: UUID | None = None  # the committee comment it comes from
     proposal: Proposal | None = None
+    applied: str = ""  # date on which the proposal was put into the text
+
+
+class Cause(_Model):
+    """Why one part of the standard was changed in one version."""
+
+    node_id: UUID
+    version_id: UUID | None = None  # the version with the change, None for the current text
+    comments: list[UUID] = Field(default_factory=list)
+    observations: list[UUID] = Field(default_factory=list)
+    note: str = ""
 
 
 class Choice(StrEnum):
@@ -226,6 +237,7 @@ class Standard(_Model):
     baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
+    causes: list[Cause] = Field(default_factory=list)
     national_annexes: list[NationalAnnex] = Field(default_factory=list)
     pictures: dict[str, Picture] = Field(default_factory=dict)
 

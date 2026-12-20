@@ -34,16 +34,17 @@ it, but regenerate it with the last command whenever a dependency changes.
 
 ```
 src/normia/core/      models, tree operations, comments, baselines (versions), annexes (national), checks, undo,
-                      overview, settings, storage,
+                      overview, settings, drafting (proposals, reasons), exports, pdf, storage,
                       markup (text to HTML), formulas, pictures, observations,
                       reports (Word), word_math (LaTeX to Word formulas);
                       later: exports, sync
 src/normia/core/importing/
                       word.py (what Word shows), draft.py (tree), comments.py (comment tables),
                       batch.py (several files at once), metafile.py (WMF and EMF drawings to SVG)
+src/normia/fonts/     Liberation Sans for the PDF export, with its own licence (SIL OFL)
 src/normia/gui/       PySide6: main window, tree, editor, comments, versions, observations, national annexes
 tests/                test_core.py, test_import.py, test_baselines.py, test_markup.py,
-                      test_observations.py, test_annexes.py, test_session.py,
+                      test_observations.py, test_annexes.py, test_session.py, test_drafting.py,
                       test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
 examples/             invented documents only

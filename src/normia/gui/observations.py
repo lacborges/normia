@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from normia.core.drafting import apply_proposal, can_apply
 from normia.core.markup import plain_text
 from normia.core.models import Article, Kind, Observation, Purpose, Standard, State
 from normia.core.observations import (
@@ -104,6 +105,8 @@ class ProposalDialog(QDialog):
 class ObservationsPanel(QWidget):
     edited = Signal()
     node_requested = Signal(object)  # UUID
+    text_changed = Signal()  # a proposal was put into the standard
+    new_step = Signal()  # what comes now is undone separately
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -144,6 +147,8 @@ class ObservationsPanel(QWidget):
         self.proposal = RichText()
         self.propose_button = QPushButton()
         self.propose_button.clicked.connect(lambda: self._propose())
+        self.apply_button = QPushButton("Put into the text")
+        self.apply_button.clicked.connect(lambda: self._apply())
         self.place_button = QPushButton()
         self.place_button.clicked.connect(lambda: self._place_here())
         self.delete_button = QPushButton("Delete…")
@@ -167,12 +172,17 @@ class ObservationsPanel(QWidget):
         source.addRow("Source", self.source)
         layout.addLayout(source)
         layout.addWidget(self.text, 2)
-        layout.addWidget(QLabel("Proposed text"))
+        self.proposal_title = QLabel("Proposed text")
+        layout.addWidget(self.proposal_title)
         layout.addWidget(self.proposal, 2)
         buttons = QHBoxLayout()
-        for button in (self.propose_button, self.place_button, self.delete_button):
+        for button in (self.propose_button, self.apply_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
+        others = QHBoxLayout()
+        for button in (self.place_button, self.delete_button):
+            others.addWidget(button)
+        layout.addLayout(others)
 
         splitter = QSplitter(Qt.Orientation.Vertical, childrenCollapsible=False)
         splitter.addWidget(self.list)
@@ -271,6 +281,13 @@ class ObservationsPanel(QWidget):
         article = target_article(self._standard, observation) if observation else None
         proposal = observation.proposal if observation else None
         self.propose_button.setEnabled(article is not None)
+        self.apply_button.setEnabled(
+            observation is not None and can_apply(self._standard, observation)
+        )
+        applied = observation.applied if observation else ""
+        self.proposal_title.setText(
+            f"Proposed text, in the standard since {applied}" if applied else "Proposed text"
+        )
         self.propose_button.setText("Change the proposal…" if proposal else "Propose a new text…")
         if proposal is None:
             hint = "None yet." if article else "Only possible for a single article."
@@ -334,6 +351,25 @@ class ObservationsPanel(QWidget):
             self.edited.emit()
             self._show_proposal(observation)
 
+    def _apply(self) -> None:
+        observation = self.current()
+        if observation is None or not can_apply(self._standard, observation):
+            return
+        if is_outdated(observation, target_article(self._standard, observation)):
+            answer = QMessageBox.question(
+                self,
+                "Put into the text",
+                "The text was changed after this proposal was written. The proposal replaces "
+                "those later changes. Go on?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.new_step.emit()
+        apply_proposal(self._standard, observation, today())
+        self.edited.emit()
+        self.refresh(observation)
+        self.text_changed.emit()
+
     def _place_here(self) -> None:
         observation = self.current()
         if observation is None or self._entry is None:
@@ -349,6 +385,7 @@ class ObservationsPanel(QWidget):
         question = "Delete this observation?"
         answer = QMessageBox.question(self, "Delete", question)
         if answer == QMessageBox.StandardButton.Yes:
+            self.new_step.emit()
             rest = [o for o in self._standard.observations if o is not observation]
             self._standard.observations[:] = rest
             self.edited.emit()

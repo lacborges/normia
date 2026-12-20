@@ -8,6 +8,7 @@ others become images with the address ``formula:...``, which the window draws.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from html import escape
 from urllib.parse import quote, unquote
 
@@ -78,53 +79,58 @@ def _picture(link: str, pictures: dict[str, Picture], widest: int) -> str:
     return f'<img src="picture:{key}" width="{width}">'
 
 
-def to_html(text: str, pictures: dict[str, Picture] | None = None, widest: int = 0) -> str:
-    """A complete text with paragraphs, lists and tables."""
-    pictures = pictures or {}
-    result: list[str] = []
+@dataclass
+class Block:
+    """A part of a text: "paragraph", "item", "formula" or "table"."""
+
+    kind: str
+    text: str = ""
+    number: str = ""  # of a formula, with brackets
+    rows: list[list[TableCell | None]] = field(default_factory=list)  # None: part of another cell
+
+
+@dataclass
+class TableCell:
+    text: str
+    across: int = 1
+    down: int = 1
+
+
+def blocks(text: str) -> list[Block]:
+    """Cut a text into paragraphs, list items, formulas on their own line, and tables."""
+    result: list[Block] = []
     paragraph: list[str] = []
-    lines = text.split("\n")
+    table: list[str] = []
 
     def close() -> None:
         if paragraph:
-            content = inline_html("\n".join(paragraph), pictures, widest)
-            result.append(f"<p>{content}</p>")
+            result.append(Block("paragraph", "\n".join(paragraph)))
             paragraph.clear()
+        if table:
+            result.append(Block("table", rows=_grid(table)))
+            table.clear()
 
-    at = 0
-    while at < len(lines):
-        line = lines[at]
+    for line in text.split("\n"):
         if line.startswith("|"):
-            close()
-            end = at
-            while end < len(lines) and lines[end].startswith("|"):
-                end += 1
-            result.append(_table(lines[at:end], pictures, widest))
-            at = end
+            if paragraph:
+                close()
+            table.append(line)
             continue
+        if table:
+            close()
         display = _DISPLAY_LINE.fullmatch(line.strip())
         if display:
             close()
-            result.append(
-                f'<table width="100%"><tr><td align="center">{_formula(display[1], True)}</td>'
-                f'<td align="right" width="60" valign="middle">{escape(display[2] or "")}</td>'
-                "</tr></table>"
-            )
+            result.append(Block("formula", display[1], display[2] or ""))
         elif line.startswith("- "):
             close()
-            items = []
-            while at < len(lines) and lines[at].startswith("- "):
-                items.append(f"<li>{inline_html(lines[at][2:], pictures, widest)}</li>")
-                at += 1
-            result.append(f"<ul>{''.join(items)}</ul>")
-            continue
+            result.append(Block("item", line[2:]))
         elif line.strip():
             paragraph.append(line)
         else:
             close()
-        at += 1
     close()
-    return "".join(result)
+    return result
 
 
 def _cells(line: str) -> list[str | None]:
@@ -138,7 +144,7 @@ def _cells(line: str) -> list[str | None]:
     ]
 
 
-def _table(lines: list[str], pictures: dict[str, Picture], widest: int) -> str:
+def _grid(lines: list[str]) -> list[list[TableCell | None]]:
     rows = [
         _cells(line)
         for position, line in enumerate(lines)
@@ -146,21 +152,58 @@ def _table(lines: list[str], pictures: dict[str, Picture], widest: int) -> str:
     ]
     width = max(len(row) for row in rows)
     rows = [row + [""] * (width - len(row)) for row in rows]
-    largest = widest // 2 if width > 1 else widest
-    html = ['<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse">']
+    result: list[list[TableCell | None]] = []
     for i, row in enumerate(rows):
-        html.append("<tr>")
-        for j, cell in enumerate(row):
-            if cell is None or (cell == "^^" and i):
+        cells: list[TableCell | None] = []
+        for j, text in enumerate(row):
+            if text is None or (text == "^^" and i):
+                cells.append(None)
                 continue
             across = next((k for k in range(j + 1, width) if row[k] is not None), width) - j
             down = 1
             while i + down < len(rows) and rows[i + down][j] == "^^":
                 down += 1
-            spans = (f' colspan="{across}"' if across > 1 else "") + (
-                f' rowspan="{down}"' if down > 1 else ""
+            cells.append(TableCell(text, across, down))
+        result.append(cells)
+    return result
+
+
+def to_html(text: str, pictures: dict[str, Picture] | None = None, widest: int = 0) -> str:
+    """A complete text with paragraphs, lists and tables."""
+    pictures = pictures or {}
+    result: list[str] = []
+    in_list = False
+    for block in blocks(text):
+        if in_list != (block.kind == "item"):
+            in_list = not in_list
+            result.append("<ul>" if in_list else "</ul>")
+        if block.kind == "item":
+            result.append(f"<li>{inline_html(block.text, pictures, widest)}</li>")
+        elif block.kind == "paragraph":
+            result.append(f"<p>{inline_html(block.text, pictures, widest)}</p>")
+        elif block.kind == "formula":
+            result.append(
+                f'<table width="100%"><tr><td align="center">{_formula(block.text, True)}</td>'
+                f'<td align="right" width="60" valign="middle">{escape(block.number)}</td>'
+                "</tr></table>"
             )
-            html.append(f"<td{spans}>{inline_html(cell, pictures, largest)}</td>")
+        else:
+            result.append(_table_html(block, pictures, widest))
+    return "".join(result) + ("</ul>" if in_list else "")
+
+
+def _table_html(block: Block, pictures: dict[str, Picture], widest: int) -> str:
+    largest = widest // 2 if len(block.rows[0]) > 1 else widest
+    html = ['<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse">']
+    for row in block.rows:
+        html.append("<tr>")
+        for cell in row:
+            if cell is None:
+                continue
+            spans = (f' colspan="{cell.across}"' if cell.across > 1 else "") + (
+                f' rowspan="{cell.down}"' if cell.down > 1 else ""
+            )
+            html.append(f"<td{spans}>{inline_html(cell.text, pictures, largest)}</td>")
         html.append("</tr>")
     return "".join(html) + "</table>"
 

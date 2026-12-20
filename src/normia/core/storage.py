@@ -19,7 +19,7 @@ from normia.core.models import Standard
 from normia.core.pictures import used_pictures
 
 KIND = "normia.standard"
-SCHEMA = 6
+SCHEMA = 7
 
 
 def _add_comment_rounds(content: dict) -> dict:
@@ -52,6 +52,10 @@ def _add_national_annexes(content: dict) -> dict:
     return {**content, "standard": {**content["standard"], "national_annexes": []}}
 
 
+def _add_causes(content: dict) -> dict:
+    return {**content, "standard": {**content["standard"], "causes": []}}
+
+
 # TRANSLATIONS[n] turns the content of a version n file into version n + 1.
 TRANSLATIONS: dict[int, Callable[[dict], dict]] = {
     1: _add_comment_rounds,
@@ -59,6 +63,7 @@ TRANSLATIONS: dict[int, Callable[[dict], dict]] = {
     3: _add_pictures,
     4: _add_observations,
     5: _add_national_annexes,
+    6: _add_causes,
 }
 
 

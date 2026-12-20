@@ -94,6 +94,7 @@ def test_overview(standard):
         Task.PLACES: 2,
         Task.DECISIONS: 1,
         Task.OPEN_COMMENTS: 1,
+        Task.NO_EFFECT: 1,
         Task.OBSERVATIONS: 1,
         Task.CHOICES: 1,
     }

@@ -21,8 +21,10 @@ from PySide6.QtWidgets import (
 )
 
 from normia.core.baselines import Change, ChangeKind, changes, history
+from normia.core.drafting import reasons, set_cause
 from normia.core.markup import plain_text
 from normia.core.models import Baseline, Standard
+from normia.gui.reasons import ReasonsDialog
 from normia.gui.richtext import RichText
 from normia.gui.versions import changes_html
 
@@ -62,10 +64,12 @@ class HistoryPanel(QWidget):
         form.addRow("Note", self.note)
         self.changes_title = QLabel()
         self.changes_title.setTextFormat(Qt.TextFormat.PlainText)
-        self.changes = self._tree(["Change", "Place", "Text"])
+        self.changes = self._tree(["Change", "Reasons", "Place", "Text"])
         self.changes.currentItemChanged.connect(lambda *_: self._show_change())
         self.changes.itemDoubleClicked.connect(lambda *_: self._go_to())
         self.text = RichText()
+        self.reasons_button = QPushButton("Reasons of this change…")
+        self.reasons_button.clicked.connect(lambda: self._choose_reasons())
 
         upper = QWidget()
         layout = QVBoxLayout(upper)
@@ -78,6 +82,7 @@ class HistoryPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.changes_title)
         layout.addWidget(self.changes)
+        layout.addWidget(self.reasons_button)
         splitter = QSplitter(Qt.Orientation.Vertical, childrenCollapsible=False)
         for widget in (upper, middle, self.text):
             splitter.addWidget(widget)
@@ -147,7 +152,10 @@ class HistoryPanel(QWidget):
         self.changes.clear()
         for change in self._changes:
             text = " ".join(plain_text(change.new_text or change.old_text).split())[:120]
-            self.changes.addTopLevelItem(QTreeWidgetItem([change.kind, change.place, text]))
+            why = self._reasons_text(change)
+            self.changes.addTopLevelItem(
+                QTreeWidgetItem([change.kind, why, plain_text(change.place), text])
+            )
         if self._changes:
             place = min(max(row, 0), len(self._changes) - 1)
             self.changes.setCurrentItem(self.changes.topLevelItem(place))
@@ -158,8 +166,36 @@ class HistoryPanel(QWidget):
         index = self.changes.indexOfTopLevelItem(self.changes.currentItem())
         return self._changes[index] if 0 <= index < len(self._changes) else None
 
+    def _reasons_text(self, change: Change) -> str:
+        version, before = self.current()
+        found = reasons(self._standard, change.node_id, version, before)
+        if found.is_linked:
+            names = [c.label for c in found.comments] + ["observation" for _ in found.observations]
+            return ", ".join(names[:3] + (["…"] if len(names) > 3 else [])) or found.note[:40]
+        count = len(found.possible_comments) + len(found.possible_observations)
+        return f"{count} possible" if count else ""
+
+    def _choose_reasons(self) -> None:
+        change = self._change()
+        version, before = self.current()
+        if change is None or before is None:
+            return
+        found = reasons(self._standard, change.node_id, version, before)
+        dialog = ReasonsDialog(found, change.place, self)
+        if dialog.exec():
+            self.set_reasons(
+                change, dialog.chosen("comment"), dialog.chosen("observation"), dialog.note.text()
+            )
+
+    def set_reasons(self, change: Change, comments, observations, note: str) -> None:
+        version, _ = self.current()
+        set_cause(self._standard, change.node_id, version, comments, observations, note)
+        self.changes.currentItem().setText(1, self._reasons_text(change))
+        self.edited.emit()
+
     def _show_change(self) -> None:
         change = self._change()
+        self.reasons_button.setEnabled(change is not None)
         html = ""
         if change is not None:
             pictures, widest = self._standard.pictures, self.text.widest()

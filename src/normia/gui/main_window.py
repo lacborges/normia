@@ -41,6 +41,8 @@ from normia.core.baselines import (
 )
 from normia.core.checks import check_numbering
 from normia.core.comments import View
+from normia.core.drafting import apply_all, ready_to_apply
+from normia.core.exports import ExportOptions, write_markdown, write_word
 from normia.core.importing.batch import WordSource, import_all
 from normia.core.importing.comments import find_places, read_comments
 from normia.core.importing.draft import CHECK_TAG, ImportedDraft, Remark, import_draft
@@ -58,6 +60,7 @@ from normia.core.models import (
 )
 from normia.core.observations import count_active, from_comment, observation_of
 from normia.core.overview import Task
+from normia.core.pdf import write_pdf
 from normia.core.pictures import PictureError, add_picture, picture_link
 from normia.core.reports import (
     write_annex,
@@ -71,6 +74,7 @@ from normia.core.undo import UndoHistory
 from normia.gui.annexes import AnnexDialog, AnnexesPanel, ChoicesTable
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
+from normia.gui.export_dialog import ExportDialog
 from normia.gui.history import HistoryPanel
 from normia.gui.import_dialog import ImportDialog
 from normia.gui.layout import allow_narrow
@@ -171,6 +175,8 @@ class MainWindow(QMainWindow):
         self.comments.follow_up_requested.connect(self._follow_up)
         self.observations.node_requested.connect(self._select_if_present)
         self.observations.edited.connect(self._observations_edited)
+        self.observations.text_changed.connect(self._text_replaced)
+        self.observations.new_step.connect(self._remember)
         self.history.node_requested.connect(self._select_if_present)
         self.history.edited.connect(self._mark_modified)
         self.history.save_requested.connect(self.save_version)
@@ -196,6 +202,8 @@ class MainWindow(QMainWindow):
         self.save_action = action("&Save", self.save_document, keys.Save)
         self.save_as_action = action("Save &as…", self.save_document_as, "Ctrl+Shift+S")
         self.import_draft_action = action("&Draft from Word…", self.import_draft)
+        self.export_action = action("&Export…", self.export, "Ctrl+E")
+        self.apply_action = action("Put all &settled proposals into the text", self.apply_proposals)
         self.import_newer_action = action("&Newer version from Word…", self.import_newer)
         self.save_version_action = action("Save as a &version…", self.save_version)
         self.import_earlier_action = action("&Earlier draft from Word…", self.import_earlier)
@@ -236,6 +244,8 @@ class MainWindow(QMainWindow):
             ]
         )
         file_menu.addSeparator()
+        file_menu.addAction(self.export_action)
+        file_menu.addSeparator()
         file_menu.addAction(self.quit_action)
         structure = [self.add_article_action, self.add_section_action, self.add_subsection_action]
         edit_menu = self.menuBar().addMenu("&Edit")
@@ -243,7 +253,7 @@ class MainWindow(QMainWindow):
         edit_menu.addSeparator()
         edit_menu.addActions(structure)
         edit_menu.addSeparator()
-        edit_menu.addActions([self.picture_action, self.add_observation_action])
+        edit_menu.addActions([self.picture_action, self.add_observation_action, self.apply_action])
         edit_menu.addSeparator()
         edit_menu.addActions([self.up_action, self.down_action, self.delete_action])
         edit_menu.addSeparator()
@@ -497,6 +507,7 @@ class MainWindow(QMainWindow):
             Task.PLACES: View.PLACE_TO_CHECK,
             Task.DECISIONS: View.DECISION_TO_CHECK,
             Task.OPEN_COMMENTS: View.OPEN,
+            Task.NO_EFFECT: View.NO_EFFECT,
         }
         if task is Task.IMPORT:
             self.tree.search.setText(CHECK_TAG)
@@ -509,6 +520,8 @@ class MainWindow(QMainWindow):
             self._open_side(self.comments)
             self.comments.view.setCurrentText(views[task].value)
             self.centre.setCurrentWidget(self.preview)
+        elif task is Task.TO_APPLY:
+            self.apply_proposals()
         elif task in (Task.OBSERVATIONS, Task.PROPOSALS):
             self.tree.select(self.standard.id)
             self._open_side(self.observations)
@@ -1224,6 +1237,66 @@ class MainWindow(QMainWindow):
         self._show_counts()
         self.comments.refresh()  # "Make an observation" depends on it
         self.overview.show_standard(self.standard)
+
+    def _text_replaced(self) -> None:
+        """The text of the selected article was changed outside of the editor."""
+        self.editor.show_entry(self._entry)
+        for entry in outline.walk(self.standard):
+            self.tree.refresh(entry)
+        self.check()
+        self.history.show_standard(self.standard)
+
+    def apply_proposals(self) -> None:
+        count = len(ready_to_apply(self.standard))
+        if not count:
+            QMessageBox.information(
+                self, "Proposals", "There is no settled proposal that is not in the text yet."
+            )
+            return
+        answer = QMessageBox.question(
+            self, "Proposals", f"Put {count} settled proposals into the text? You can undo it."
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._remember()
+            apply_all(self.standard, today())
+            self._observations_edited()
+            self.observations.refresh()
+            self._text_replaced()
+
+    def export(self) -> None:
+        if not self.standard.sections:
+            return
+        dialog = ExportDialog(self.standard, self)
+        if dialog.exec():
+            self.export_as(dialog.ending(), dialog.options())
+
+    def export_as(self, ending: str, options: ExportOptions) -> None:
+        country = f"_{options.annex.country}" if options.annex else ""
+        stem = Path(self._suggested_name()).stem + country
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "Export", str(Path(self._folder()) / f"{stem}{ending}"), f"*{ending}"
+        )
+        if not chosen:
+            return
+        path = Path(chosen)
+        if path.suffix.casefold() != ending:
+            path = path.with_name(path.name + ending)
+        try:
+            with self._busy():
+                if ending == ".md":
+                    count = write_markdown(self.standard, path, options)
+                elif ending == ".pdf":
+                    count = write_pdf(self.standard, path, options, picture_png)
+                else:
+                    count = write_word(self.standard, path, options, picture_png)
+        except OSError as error:
+            QMessageBox.critical(
+                self,
+                "Cannot export",
+                f"{path}\n\n{error}\n\nIs the file still open in another program?",
+            )
+            return
+        QMessageBox.information(self, "Export", f"{count} articles were written to\n{path}")
 
     def _follow_up(self, comment: Comment, group: CommentRound) -> None:
         observation = observation_of(self.standard, comment)

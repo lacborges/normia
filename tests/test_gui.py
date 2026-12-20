@@ -1,13 +1,15 @@
 import base64
 
 import pytest
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QToolButton
 from test_markup import png
 from word_files import ROWS, make_comments, make_draft
 
 from normia.core import outline, storage
 from normia.core.comments import View
+from normia.core.drafting import reasons
+from normia.core.exports import ExportOptions
 from normia.core.importing.word import Changes
 from normia.core.models import (
     Article,
@@ -18,14 +20,17 @@ from normia.core.models import (
     Purpose,
     Section,
     Standard,
+    State,
 )
 from normia.core.observations import propose
 from normia.core.overview import Task
 from normia.core.settings import load_settings
 from normia.gui.annexes import AnnexDialog
+from normia.gui.export_dialog import ExportDialog
 from normia.gui.import_dialog import ImportDialog
 from normia.gui.main_window import MainWindow
 from normia.gui.observations import ProposalDialog
+from normia.gui.reasons import ReasonsDialog
 from normia.gui.richtext import picture_png
 from normia.gui.theme import is_dark
 
@@ -691,3 +696,74 @@ def test_hide_the_right_part(window):
     window.add_observation()  # what is needed comes back
     assert window.side.isVisible()
     assert window.side_action.isChecked()
+
+
+# --- drafting cycle and export -----------------------------------------------------------
+
+
+def test_put_a_proposal_into_the_text(window):
+    entry = select(window, "2.1(2)")
+    window.add_observation()
+    panel = window.observations
+    assert not panel.apply_button.isEnabled()
+    propose(window.standard.observations[0], entry.node, "New wording.", "")
+    panel.refresh()
+    panel.apply_button.click()
+    assert window.editor.forms[Article].fields["body"].toPlainText() == "New wording."
+    assert "New wording." in window.tree.view.currentIndex().data()
+    assert "in the standard since" in panel.proposal_title.text()
+    assert not panel.apply_button.isEnabled()
+    window.undo()
+    assert window._entry.node.body != "New wording."
+    assert panel.apply_button.isEnabled()
+
+
+def test_apply_all_settled_proposals(window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: shown.append(a[2]))
+    window.apply_action.trigger()
+    assert "no settled proposal" in shown[0]
+    entry = select(window, "2.1(2)")
+    window.add_observation()
+    observation = window.standard.observations[0]
+    propose(observation, entry.node, "New wording.", "")
+    observation.state = State.SETTLED
+    answer(monkeypatch, QMessageBox.StandardButton.Yes)
+    window._do_task(Task.TO_APPLY)
+    assert entry.node.body == "New wording."
+
+
+def test_reasons_of_a_change(imported, monkeypatch):
+    texts(monkeypatch, "Draft 1", "")
+    imported.save_version()
+    entry = select(imported, "2.1(2)")
+    entry.node.body = "Changed."
+    imported.check()
+    imported.centre.setCurrentWidget(imported.history)
+    panel = imported.history
+    assert panel.changes.topLevelItem(0).text(1) == "2 possible"
+    version, before = panel.current()
+    dialog = ReasonsDialog(reasons(imported.standard, entry.node.id, version, before), "x")
+    # The accepted comment comes first, the refused one after it.
+    assert "XB-003" in dialog.list.item(0).text()
+    dialog.list.item(0).setCheckState(Qt.CheckState.Checked)
+    panel.set_reasons(panel._change(), dialog.chosen("comment"), [], "")
+    assert panel.changes.topLevelItem(0).text(1) == "XB-003"
+    imported.comments.refresh()
+    comments = imported.comments
+    comments.list.setCurrentItem(comments.list.topLevelItem(0))
+    assert "Led to a change" in comments.details.toPlainText()
+
+
+@pytest.mark.parametrize("ending", [".docx", ".pdf", ".md"])
+def test_export_from_the_window(window, monkeypatch, tmp_path, ending):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: shown.append(a[2]))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "out"), ""))
+    dialog = ExportDialog(window.standard, window)
+    dialog.format.setCurrentIndex([".docx", ".pdf", ".md"].index(ending))
+    assert dialog.ending() == ending
+    assert dialog.options() == ExportOptions()
+    window.export_as(dialog.ending(), dialog.options())
+    assert (tmp_path / f"out{ending}").stat().st_size > 100
+    assert shown[0].startswith("3 articles")

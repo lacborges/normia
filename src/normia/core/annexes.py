@@ -177,6 +177,7 @@ def copy_for_country(standard: Standard, annex: NationalAnnex) -> Standard:
     copy.baselines = []
     copy.comment_rounds = []
     copy.observations = []
+    copy.causes = []
     copy.version_note = ""
     copy.national_annexes = [a for a in copy.national_annexes if a.id == annex.id]
     for entry in walk(copy):

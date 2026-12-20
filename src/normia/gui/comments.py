@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from normia.core.baselines import as_standard, node_text
 from normia.core.comments import WHOLE_DOCUMENT, View, comments_in, place
+from normia.core.drafting import effects
 from normia.core.markup import inline_html, plain_text, to_html
 from normia.core.models import Comment, Decision, Standard
 from normia.core.observations import observation_of
@@ -188,6 +189,9 @@ class CommentsPanel(QWidget):
             ("Observations", comment.observations),
             ("Place as written", written),
         ]
+        for version, node_id in effects(self._standard, comment):
+            place = self._references.get(node_id, "a part that is gone now")
+            parts.append(("Led to a change", f"{place} in {version}"))
         for earlier in reversed(comment.history):
             title = f"Earlier decision: {earlier.decision} ({earlier.date[:10]})"
             parts.append((title, earlier.observations))

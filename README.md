@@ -5,8 +5,8 @@ keep the reasons behind the text, and follow its evolution.
 
 Early version: it imports Word drafts with their formulas, tables and pictures, and committee comment tables.
 It shows each comment beside its paragraph, keeps every version with its changes, records observations
-with proposed texts, links the national annexes to the standard, writes drafts in Word, and saves everything in
-one JSON file. Exports, PDF imports and shared projects are planned, see
+with proposed texts, links the national annexes to the standard, exports to Word, PDF and Markdown, and saves
+everything in one JSON file. Exports, PDF imports and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
 ## Try it
@@ -38,4 +38,4 @@ uv run ruff format && uv run ruff check
 
 Never add text from real standards or committee papers: they are copyrighted or confidential.
 
-Licence: AGPL-3.0.
+Licence: AGPL-3.0. The font Liberation Sans in `src/normia/fonts` has its own licence, the SIL Open Font License.

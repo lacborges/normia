@@ -203,6 +203,9 @@ def _keep_current(standard: Standard, title: str, sections: list[Section]) -> Ba
     for group in standard.comment_rounds:
         if group.baseline_id is None:
             group.baseline_id = baseline.id
+    for cause in standard.causes:
+        if cause.version_id is None:
+            cause.version_id = baseline.id
     return baseline
 
 

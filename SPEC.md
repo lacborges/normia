@@ -38,12 +38,12 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 6)
+### 3.1 Built (file format version 7)
 
 ```
 Standard   id, code, title, edition, language, sections, baselines, comment_rounds,
 │            version, version_date, version_note, observations (section 6),
-│            national_annexes (section 3.3), pictures
+│            national_annexes (section 3.3), causes (section 6.1), pictures
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
 ├ Baseline  id, title, date, note, sections (an earlier version, kept as it was)
@@ -95,7 +95,7 @@ Built:
   and taken over after confirmation.
 - Word reports: the annex of one country, without the internal reasons, and the overview of all countries.
 
-Not built yet: national versions in several languages, and a consolidated text (standard and annex in one).
+Not built yet: national versions in several languages. The consolidated text is an export, see section 8.
 
 ## 4. Importing existing texts
 
@@ -157,8 +157,7 @@ from one to the next can always be shown.
 - Pilot: 74 of 79 paragraphs of version 16 and 45 of 55 of version 10 were recognised. The others were
   removed or rewritten.
 
-Not built yet: parallel branches, going back to an earlier version, and linking each change to the comment or
-observation that caused it.
+Not built yet: parallel branches, and going back to an earlier version.
 
 ## 5. Importing committee comments
 
@@ -270,8 +269,23 @@ Built:
 - There is no fixed CEN format for corrigenda, as far as known. In long texts only the changed passages are
   given. Rejected observations are left out; those without a proposed text are listed at the end.
 
-Not built yet: putting an accepted proposal into the text, observations on several articles at once, links
-between observations, and the overview.
+Not built yet: observations on several articles at once, and links between observations.
+
+### 6.1 Built: the drafting cycle
+
+```
+comment → observation → proposed text → put into the text → version → corrigendum
+```
+
+- **Put into the text** replaces the article by the proposed wording. The observation becomes settled and keeps
+  the old text, so that it still appears in the corrigendum. All settled proposals can be put in at once; one
+  that no longer fits to the text is left out.
+- **Reasons:** every change of a version can be linked to the comments and observations that led to it, and to a
+  note. This is done by itself for proposals. For imported drafts normia lists the comments on the same
+  paragraph as possible reasons, and the user confirms them.
+- A comment shows the change it led to.
+- **Accepted, but the text is unchanged:** finds accepted comments that were forgotten. For comments on the
+  current text it is the list of what is still to be done.
 
 From the observations normia prepares:
 
@@ -316,18 +330,22 @@ draft → submitted → under review → accepted / partly accepted / refused
 
 ## 8. Exports
 
-| Format | Use |
-|---|---|
-| JSON | Exchange and archive, complete content |
-| Markdown | Reading, comparing, publishing on a website |
-| DOCX | Passing the text to the official editing process; later on the CEN template |
-| PDF | Reading and meetings |
+| Format | Use | Content |
+|---|---|---|
+| Word | Passing the text to the official editing process | Heading styles, real tables, formulas that can be edited |
+| PDF | Reading and meetings | Contents, bookmarks, sharp formulas, page numbers |
+| Markdown | Comparing, publishing on a website | Text with LaTeX formulas, pictures in a folder beside it |
+| JSON | Exchange and archive | Everything |
 
-Each export can include only the published text, or also the rationale, the observations and the tags.
-**The published version is the default**, so that internal notes do not leak.
+- **Only the published text is exported.** The rationale can be added on request. Comments, observations and
+  tags are never part of an export, so that internal notes do not leak.
+- **With a national annex:** the choices of one country stand below the article they belong to, which gives one
+  consolidated text.
+- The Word export can be imported again. In the pilot all 134 parts keep their structure and their text; seven
+  formulas are written slightly differently but mean the same.
+- The PDF contains the free font Liberation Sans, so it looks the same everywhere.
 
-Formulas are drawn as SVG with `ziamath`, which `reportlab` cannot use directly, and Word needs its own formula
-format. Both need a trial before the exports are designed.
+Not built yet: the CEN template for Word, and numbering of formulas and tables by Word itself.
 
 ## 9. User interface
 
@@ -387,7 +405,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 |---|---|---|
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
 | 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview, pictures and undo built |
-| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
+| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, versions and all exports built |
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
@@ -424,3 +442,4 @@ while they are cheap to fix.
 | 2026-12-20 | National annexes are kept in the file of the standard, with export and import for one country |
 | 2026-12-20 | Importing a newer draft keeps the former text as a version with its changes, like a commit in git |
 | 2026-12-20 | Undo keeps earlier states of the whole document, so that it covers every function |
+| 2026-12-20 | Possible reasons of a change are only proposed; the user confirms them |

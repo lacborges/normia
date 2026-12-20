@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-import io
 import re
-from collections.abc import Callable
 from difflib import SequenceMatcher
 from pathlib import Path
 from uuid import UUID
 
-from docx import Document
-from docx.enum.section import WD_ORIENT
-from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls, qn
-from docx.shared import Emu, Mm, Pt, RGBColor
+from docx.shared import Mm, Pt
 
 from normia.core.annexes import rows
 from normia.core.baselines import ChangeKind, changes, differences
-from normia.core.formulas import FormulaError
-from normia.core.markup import INDEX, INLINE, SIMPLE, plain_text
+from normia.core.drafting import cause_of
+from normia.core.markup import plain_text
 from normia.core.models import (
     Article,
     Baseline,
@@ -26,7 +20,6 @@ from normia.core.models import (
     Comment,
     NationalAnnex,
     Observation,
-    Picture,
     Proposal,
     Purpose,
     Section,
@@ -40,113 +33,10 @@ from normia.core.observations import (
     target_article,
 )
 from normia.core.outline import Entry, reference
-from normia.core.pictures import LINK, picture_bytes
-from normia.core.word_math import word_formula
-
-# Word cannot show SVG drawings everywhere. The window gives a function that turns them into PNG.
-Rasterizer = Callable[[Picture], bytes]
+from normia.core.word_writer import Rasterizer, WordWriter, add_row, add_table
 
 SHORT = 600  # characters: shorter texts are given completely
 OMITTED = "[…]"
-ADDED, REMOVED = RGBColor(0x1B, 0x5E, 0xB8), RGBColor(0xB3, 0x26, 0x1E)
-
-
-class _Writer:
-    def __init__(self, standard: Standard, rasterize: Rasterizer | None):
-        self.standard = standard
-        self.rasterize = rasterize
-        self.document = Document()
-        self.document.styles["Normal"].font.name = "Calibri"
-        self.document.styles["Normal"].font.size = Pt(10)
-
-    def landscape(self) -> None:
-        section = self.document.sections[0]
-        section.orientation = WD_ORIENT.LANDSCAPE
-        section.page_width, section.page_height = Mm(297), Mm(210)
-        section.left_margin = section.right_margin = Mm(15)
-        section.top_margin = section.bottom_margin = Mm(15)
-
-    def title(self, title: str, remark: str) -> None:
-        self.document.add_heading(title, 0)
-        name = " – ".join(p for p in (self.standard.code, self.standard.title) if p)
-        self.write(self.document.add_paragraph(), name, bold=True)
-        if self.standard.edition:
-            self.document.add_paragraph(f"Edition: {self.standard.edition}")
-        self.document.add_paragraph(remark)
-
-    # --- text ---
-
-    def write(self, paragraph, text: str, bold: bool = False, mark: str = "", widest: int = 0):
-        """Text with formulas and pictures. ``mark`` is "added" or "removed"."""
-        at = 0
-        for match in INLINE.finditer(text):
-            self._run(paragraph, text[at : match.start()], bold, mark)
-            at = match.end()
-            if match["picture"]:
-                self._picture(paragraph, match["picture"], mark, widest)
-            elif match["bold"]:
-                self._run(paragraph, match["bold"], True, mark)
-            else:
-                self._formula(paragraph, match["display"] or match["formula"], bold, mark)
-        self._run(paragraph, text[at:], bold, mark)
-
-    def _run(self, paragraph, text: str, bold: bool, mark: str):
-        if not text:
-            return None
-        run = paragraph.add_run(text)
-        run.bold = bold or None
-        if mark == "added":
-            run.font.underline = True
-            run.font.color.rgb = ADDED
-        elif mark == "removed":
-            run.font.strike = True
-            run.font.color.rgb = REMOVED
-        return run
-
-    def _formula(self, paragraph, latex: str, bold: bool, mark: str) -> None:
-        simple = SIMPLE.fullmatch(re.sub(r"\\mathrm\{(\w+)\}", r"\1", latex.strip()))
-        if simple:
-            base = self._run(paragraph, simple[1], bold, mark)
-            if base is not None and re.fullmatch(r"[^\W\d_]{1,2}", simple[1]):
-                base.italic = True
-            for kind, index in INDEX.findall(simple[2]):
-                run = self._run(paragraph, index, bold, mark)
-                if run is not None:
-                    run.font.subscript = kind == "_"
-                    run.font.superscript = kind == "^"
-            return
-        try:
-            element = word_formula(latex)
-        except FormulaError:
-            self._run(paragraph, f"${latex}$", bold, mark)
-            return
-        # Word formulas cannot be underlined or struck out, so brackets show the change.
-        self._run(paragraph, "[" if mark else "", bold, mark)
-        paragraph._p.append(element)
-        self._run(paragraph, "]" if mark else "", bold, mark)
-
-    def _picture(self, paragraph, link: str, mark: str, widest: int) -> None:
-        picture = self.standard.pictures.get(LINK.fullmatch(link)[2])
-        if picture is None:
-            self._run(paragraph, "[Picture missing]", False, mark)
-            return
-        data = None
-        if picture.media_type != "image/svg+xml":
-            data = picture_bytes(picture)
-        elif self.rasterize:
-            data = self.rasterize(picture)
-        if not data:
-            self._run(paragraph, "[Drawing not shown]", False, mark)
-            return
-        width = Emu((picture.width or 400) * 9525)
-        paragraph.add_run().add_picture(io.BytesIO(data), width=min(width, widest or Mm(160)))
-        if mark:
-            self._run(paragraph, f" [{mark}]", False, mark)
-
-    def paragraphs(self, container, text: str, first=None, widest: int = 0) -> None:
-        for i, part in enumerate(re.split(r"\n\s*\n", text.strip())):
-            paragraph = first if first is not None and not i else container.add_paragraph()
-            self.write(paragraph, part, widest=widest)
 
 
 # --- corrigendum and amendment -----------------------------------------------------------
@@ -211,7 +101,7 @@ def write_changes(
     with_text = [(entry, o) for entry, o in ordered if o.proposal]
     others = [(entry, o) for entry, o in ordered if not o.proposal]
 
-    writer = _Writer(standard, rasterize)
+    writer = WordWriter(standard, rasterize)
     writer.landscape()
     writer.title(
         f"Draft {purpose.value}",
@@ -221,9 +111,9 @@ def write_changes(
     )
     if with_text:
         widths = [Mm(22), Mm(90), Mm(90), Mm(65)]
-        table = _table(writer.document, ["Place", "Old text", "New text", "Reason"], widths)
+        table = add_table(writer.document, ["Place", "Old text", "New text", "Reason"], widths)
         for entry, observation in with_text:
-            cells = _row(table, widths)
+            cells = add_row(table, widths)
             writer.write(cells[0].paragraphs[0], reference(entry), bold=True)
             cells[0].add_paragraph(observation.state.value)
             old, new = _sides(observation.proposal)
@@ -250,30 +140,10 @@ def write_changes(
     return len(with_text)
 
 
-def _table(document, titles: list[str], widths: list):
-    table = document.add_table(rows=1, cols=len(titles), style="Table Grid")
-    table.autofit = False
-    for cell, title, width in zip(table.rows[0].cells, titles, widths, strict=True):
-        cell.width = width
-        cell.paragraphs[0].add_run(title).bold = True
-        shade = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:fill="E7EDF5"/>')
-        cell._tc.get_or_add_tcPr().append(shade)
-    repeat = table.rows[0]._tr.get_or_add_trPr()
-    repeat.append(repeat.makeelement(qn("w:tblHeader"), {}))
-    return table
-
-
-def _row(table, widths: list):
-    cells = table.add_row().cells
-    for cell, width in zip(cells, widths, strict=True):
-        cell.width = width
-    return cells
-
-
 # --- lists -------------------------------------------------------------------------------
 
 
-def _item(writer: _Writer, entry: Entry, observation: Observation) -> None:
+def _item(writer: WordWriter, entry: Entry, observation: Observation) -> None:
     place = reference(entry) if entry.parent else "Whole document"
     head = writer.document.add_paragraph()
     head.paragraph_format.space_before = Pt(8)
@@ -317,7 +187,7 @@ def write_list(
         for o in standard.observations
         if o.state in ACTIVE and (purpose is None or o.purpose is purpose)
     ]
-    writer = _Writer(standard, rasterize)
+    writer = WordWriter(standard, rasterize)
     what = f"Open points for the {purpose.value}" if purpose else "Open observations"
     writer.title(what, f"State of {date}. {len(chosen)} points.")
     chapter = ""
@@ -342,7 +212,7 @@ def write_annex(
     rasterize: Rasterizer | None = None,
 ) -> int:
     """Draft of the annex of one country. Internal reasons are left out."""
-    writer = _Writer(standard, rasterize)
+    writer = WordWriter(standard, rasterize)
     document = writer.document
     document.add_heading(annex.code or f"National annex {annex.country}", 0)
     if annex.title:
@@ -371,9 +241,9 @@ def write_annex(
         number += 1
         document.add_heading(f"{number}  {title}", 1)
         widths = [Mm(25), Mm(40), Mm(95)]
-        table = _table(document, ["Clause", "Choice", "National text"], widths)
+        table = add_table(document, ["Clause", "Choice", "National text"], widths)
         for row in chosen:
-            cells = _row(table, widths)
+            cells = add_row(table, widths)
             writer.write(cells[0].paragraphs[0], row.place, bold=True)
             status = row.status.value[0].upper() + row.status.value[1:]
             cells[1].paragraphs[0].add_run(status)
@@ -390,18 +260,18 @@ def write_overview(
     standard: Standard, path: Path, date: str, rasterize: Rasterizer | None = None
 ) -> int:
     """All places open to national choice, with a column for each country."""
-    writer = _Writer(standard, rasterize)
+    writer = WordWriter(standard, rasterize)
     writer.landscape()
     writer.title("National choices by country", f"State of {date}.")
     annexes = standard.national_annexes
     width = Mm(235 // max(len(annexes), 1))
     widths = [Mm(30), *[width] * len(annexes)]
-    table = _table(writer.document, ["Clause", *(a.country for a in annexes)], widths)
+    table = add_table(writer.document, ["Clause", *(a.country for a in annexes)], widths)
     by_place: dict[str, dict] = {}
     for row in rows(standard, standard.id):
         by_place.setdefault(row.place, {})[row.annex.id] = row
     for place, found in by_place.items():
-        cells = _row(table, widths)
+        cells = add_row(table, widths)
         writer.write(cells[0].paragraphs[0], place, bold=True)
         for cell, annex in zip(cells[1:], annexes, strict=True):
             row = found.get(annex.id)
@@ -428,7 +298,7 @@ def write_version_changes(
     rasterize: Rasterizer | None = None,
 ) -> int:
     """What changed from one version to the next, with the comments on the text before."""
-    writer = _Writer(standard, rasterize)
+    writer = WordWriter(standard, rasterize)
     writer.landscape()
     name = version.title if version else standard.version or "Current text"
     note = version.note if version else standard.version_note
@@ -442,13 +312,21 @@ def write_version_changes(
     found = changes(standard, version, before)
     widths = [Mm(27), Mm(95), Mm(95), Mm(50)]
     titles = ["Place", "Old text", "New text", "Comments on the old text"]
-    table = _table(writer.document, titles, widths)
+    table = add_table(writer.document, titles, widths)
     for change in found:
-        cells = _row(table, widths)
+        cells = add_row(table, widths)
         writer.write(cells[0].paragraphs[0], change.place, bold=True)
         cells[0].add_paragraph(change.kind.value)
-        for comment in by_target.get(change.node_id, []):
-            cells[3].add_paragraph(f"{comment.label}: {comment.decision}")
+        cause = cause_of(standard, change.node_id, version)
+        linked = set(cause.comments) if cause else set()
+        if cause and cause.note:
+            cells[3].paragraphs[0].add_run(cause.note).bold = True
+        for comment in sorted(
+            by_target.get(change.node_id, []), key=lambda c: (c.id not in linked, c.label)
+        ):
+            text = f"{comment.label}: {comment.decision}"
+            # The comments that led to the change are in bold type.
+            cells[3].add_paragraph().add_run(text).bold = comment.id in linked or None
         if change.kind is ChangeKind.RENUMBERED:
             cells[1].paragraphs[0].add_run("No change of the text").italic = True
             continue

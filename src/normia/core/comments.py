@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-from normia.core.baselines import as_standard, node_text
+from normia.core.baselines import ChangeKind, as_standard, changes, node_text
 from normia.core.markup import plain_text
 from normia.core.models import (
     Baseline,
@@ -32,9 +32,10 @@ class View(StrEnum):
     DECISION_TO_CHECK = "Decision to check"
     PLACE_TO_CHECK = "Place to check (whole document)"
     TEXT_GONE = "On text that is gone (whole document)"
+    NO_EFFECT = "Accepted, but the text is unchanged (whole document)"
 
 
-WHOLE_DOCUMENT = (View.PLACE_TO_CHECK, View.TEXT_GONE)
+WHOLE_DOCUMENT = (View.PLACE_TO_CHECK, View.TEXT_GONE, View.NO_EFFECT)
 
 
 _DECISIONS = {
@@ -70,6 +71,8 @@ def comments_in(standard: Standard, node_id: UUID, view: View = View.ALL) -> lis
     if view is View.TEXT_GONE:
         existing = {entry.node.id for entry in walk(standard)}
         return [c for c in comments if c.targets and not existing.intersection(c.targets)]
+    if view is View.NO_EFFECT:
+        return without_effect(standard)
     if view in _DECISIONS:
         comments = [c for c in comments if c.decision is _DECISIONS[view]]
     if node_id == standard.id:
@@ -91,6 +94,32 @@ def count_comments(standard: Standard) -> Counter[UUID]:
                 node_id = above.get(node_id)
         counts.update(reached)
     return counts
+
+
+def without_effect(standard: Standard) -> list[Comment]:
+    """Accepted comments whose paragraph is the same in the next version.
+
+    Comments on the current text are to be worked on until a change is linked to them.
+    """
+    linked = {comment for cause in standard.causes for comment in cause.comments}
+    order = [*standard.baselines, None]
+    result = []
+    for group in standard.comment_rounds:
+        position = next((i for i, b in enumerate(order) if b and b.id == group.baseline_id), None)
+        changed: set[UUID] = set()
+        if position is not None:
+            found = changes(standard, order[position + 1], order[position])
+            changed = {c.node_id for c in found if c.kind is not ChangeKind.RENUMBERED}
+        then = as_standard(standard, order[position] if position is not None else None)
+        nodes = {entry.node.id: entry.node for entry in walk(then)}
+        for comment in group.comments:
+            accepted = comment.decision in (Decision.ACCEPTED, Decision.PARTLY_ACCEPTED)
+            if not accepted or comment.id in linked:
+                continue
+            inside = set().union(*(ids_inside(nodes[t]) for t in comment.targets if t in nodes))
+            if not changed & inside:
+                result.append(comment)
+    return result
 
 
 def place(comment: Comment, node_id: UUID) -> None:

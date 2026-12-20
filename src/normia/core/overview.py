@@ -9,7 +9,15 @@ from enum import Enum
 from normia.core.annexes import rows
 from normia.core.baselines import changes
 from normia.core.checks import check_numbering
-from normia.core.comments import View, all_comments, comments_in, count_comments, ids_inside
+from normia.core.comments import (
+    View,
+    all_comments,
+    comments_in,
+    count_comments,
+    ids_inside,
+    without_effect,
+)
+from normia.core.drafting import ready_to_apply
 from normia.core.importing.draft import CHECK_TAG
 from normia.core.models import Article, Choice, Decision, Section, Standard
 from normia.core.observations import count_active, is_outdated, target_article
@@ -24,7 +32,9 @@ class Task(Enum):
     PLACES = "Comments whose place must be checked"
     DECISIONS = "Comments whose decision is not clear"
     OPEN_COMMENTS = "Comments that are still open"
+    NO_EFFECT = "Accepted comments without a change of the text"
     OBSERVATIONS = "Open observations"
+    TO_APPLY = "Settled proposals that are not in the text yet"
     PROPOSALS = "Proposed texts to check, because the standard was changed"
     CHOICES = "National choices to make"
     CHOICES_TO_CHECK = "National choices to check, because the standard was changed"
@@ -42,6 +52,8 @@ def tasks(standard: Standard) -> dict[Task, int]:
         Task.DECISIONS: len(comments_in(standard, standard.id, View.DECISION_TO_CHECK)),
         Task.OPEN_COMMENTS: len(comments_in(standard, standard.id, View.OPEN)),
         Task.OBSERVATIONS: count_active(standard)[standard.id],
+        Task.NO_EFFECT: len(without_effect(standard)),
+        Task.TO_APPLY: len(ready_to_apply(standard)),
         Task.PROPOSALS: sum(
             is_outdated(o, target_article(standard, o)) for o in standard.observations
         ),

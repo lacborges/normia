@@ -106,6 +106,7 @@ def target_article(standard: Standard, observation: Observation) -> Article | No
 
 def propose(observation: Observation, article: Article, body: str, notes: str) -> None:
     """Keep the new wording, or forget the proposal if nothing is different."""
+    observation.applied = ""
     if (body, notes) == (article.body, article.notes):
         observation.proposal = None
         return
@@ -117,7 +118,7 @@ def propose(observation: Observation, article: Article, body: str, notes: str) -
 def is_outdated(observation: Observation, article: Article | None) -> bool:
     """The text was changed after the proposal was written."""
     proposal = observation.proposal
-    if proposal is None or article is None:
+    if proposal is None or article is None or observation.applied:
         return False
     return (proposal.old_body, proposal.old_notes) != (article.body, article.notes)
 

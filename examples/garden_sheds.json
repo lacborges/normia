@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 6,
+  "schema": 7,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -278,7 +278,8 @@
           "old_notes": "NOTE 1 The national annex may give another value.",
           "body": "The roof slope should be at least $8°$ for tiles and $5°$ for other materials.",
           "notes": "NOTE 1 The national annex may give another value."
-        }
+        },
+        "applied": ""
       },
       {
         "id": "ee691029-e223-4b8c-a9be-1d9f614e2f54",
@@ -293,7 +294,17 @@
           "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1"
         ],
         "comment_id": null,
-        "proposal": null
+        "proposal": null,
+        "applied": ""
+      }
+    ],
+    "causes": [
+      {
+        "node_id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
+        "version_id": null,
+        "comments": [],
+        "observations": [],
+        "note": "The formula was missing"
       }
     ],
     "national_annexes": [
