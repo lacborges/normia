@@ -94,7 +94,9 @@ class PlaceFinder:
         for line in f"{article.body}\n{article.notes}".split("\n"):
             line = re.sub(r"^((?:Table|Figure)\s[A-Z\d]+)-(?=\d)", r"\1.", line)  # "Table 4-1"
             caption = re.match(r"(Table|Figure)\s([A-Z]?\.?\d+(?:\.\d+)*)", line)
-            formula = re.search(r"(?:\$\$|\]) \(([^()]+)\)$", line)
+            formula = re.search(r"[$\])\w%] \(([A-Z]?\.?\d+[.-]\d+)\)$", line)
+            if formula and re.search(r"(?:ormula|quation) \(\S+$", line):
+                formula = None  # a sentence that ends with "see Formula (4.1)"
             key = None
             if caption:
                 # "Table 4.2 gives ..." is a sentence, "Table 4.2: ..." is a caption.
@@ -102,7 +104,7 @@ class PlaceFinder:
                 if not rest[:1].islower():
                     key = (caption[1].casefold(), caption[2])
             elif formula:
-                key = ("formula", formula[1])
+                key = ("formula", formula[1].replace("-", "."))
             if key:
                 self.objects.setdefault(key, []).append(article.id)
 

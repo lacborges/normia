@@ -1,7 +1,7 @@
 # normia specification
 
-Version 0.1, 2026-12-20. Status: phase 0 is built, and the Word and
-comment imports of phases 2 and 3 are started (sections 4.1 and 5.5). The rest is a proposal.
+Version 0.1, 2026-12-20. Status: phase 0 is built, and parts of
+phases 1 to 3 (see section 12). The rest is a proposal.
 
 ## 1. Purpose
 
@@ -38,10 +38,11 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 3)
+### 3.1 Built (file format version 4)
 
 ```
-Standard   id, code, title, edition, language, sections, baselines, comment_rounds
+Standard   id, code, title, edition, language, sections, baselines, comment_rounds,
+│            pictures
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
 ├ Baseline  id, title, date, sections (an earlier draft, kept as it was)
@@ -53,7 +54,10 @@ Standard   id, code, title, edition, language, sections, baselines, comment_roun
 - An **Article** is one numbered paragraph, such as 8.2.1(3).
 - A **Section** holds its own paragraphs first, then its subsections, to any depth. Annexes are
   sections numbered A, B and so on.
-- `body` is Markdown with LaTeX formulas between `$` signs.
+- `body` is Markdown with LaTeX formulas between `$` signs, or `$$` for a formula on its own line. In tables,
+  `||` merges a cell with the one on its left and `^^` with the one above.
+- Pictures are stored once inside the document as PNG, JPEG or SVG. The text refers to them as
+  `![Picture](picture:key)`. Pictures that no text uses are not written to the file.
 - `notes` are the NOTES published with the paragraph. `rationale` is background and is not published.
 - `id` is permanent. Numbers are labels and can be changed, duplicated or missing; normia reports such
   numbering issues without blocking the work.
@@ -110,8 +114,11 @@ Known difficulties:
 - Doubtful paragraphs get the tag `import-check` and are listed in a report that leads to each of them.
 - Checked on the five pilot drafts, before and with their changes: no text is lost.
 
-Not built yet: pictures (marked in the text as not imported), formulas stored as pictures, footnotes
-(counted in the report) and comparison with the source page. A note in
+- Pictures are imported with the cropping made in Word; the part cut off is really removed. Old Windows
+  drawings (WMF, EMF) are converted to SVG by normia itself, so no other program is needed.
+
+Not built yet: shapes drawn in Word itself, such as arrows on top of a picture (their labels are imported as a
+list, and the paragraph is marked), hatching in EMF drawings (shown grey), footnotes (counted in the report) and comparison with the source page. A note in
 the middle of a list is moved to the notes of its paragraph, so its exact position is lost.
 
 ### 4.2 Built: earlier drafts
@@ -279,8 +286,8 @@ draft → submitted → under review → accepted / partly accepted / refused
 Each export can include only the published text, or also the rationale, the observations and the tags.
 **The published version is the default**, so that internal notes do not leak.
 
-Formulas are the main technical risk: `reportlab` does not render LaTeX, and Word needs its own formula
-format. Both need a trial at the start of phase 2, before the exports are designed.
+Formulas are drawn as SVG with `ziamath`, which `reportlab` cannot use directly, and Word needs its own formula
+format. Both need a trial before the exports are designed.
 
 ## 9. User interface
 
@@ -290,9 +297,12 @@ Built:
 - editor on the right, with the published text and the drafters' information clearly separated;
 - add, move and delete sections and articles, by menu, shortcut or right click;
 - numbering issues in the status bar, each one leading to its paragraph;
-- protection against losing unsaved changes.
+- protection against losing unsaved changes;
+- preview of a paragraph, a clause or the whole document, with formulas, tables and pictures; the comments and
+  the earlier drafts are shown in the same way;
+- pictures can be inserted into a paragraph.
 
-Planned: formatted preview with formulas, undo for changes to the structure, recent files, warning when
+Planned: undo for changes to the structure, recent files, warning when
 the file was changed by someone else, comparison of two versions, filters by tag and state, interface
 languages (English first, then French and others).
 
@@ -309,7 +319,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 
 - The core has no Qt and no network access, and is shared by the application and the server.
 - Files are versioned. Older files are translated on opening; files from a newer version are refused.
-- Local files stay plain JSON. Pictures will need a container, such as a ZIP file (Q5).
+- Local files are plain JSON, including the pictures. The pilot with three drafts and 613 comments takes 3 MB.
 
 ## 11. Copyright and confidentiality
 
@@ -324,7 +334,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | Phase | Content | State |
 |---|---|---|
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
-| 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | |
+| 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview and pictures built |
 | 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
@@ -340,7 +350,6 @@ while they are cheap to fix.
 |---|---|---|
 | Q3 | Who runs the server, and which accounts do the committee members already have? | Phase 4 |
 | Q4 | Under which conditions do CEN and the national bodies allow the texts to be stored and shared? | Phase 4 |
-| Q5 | How are pictures stored: inside one ZIP-based file, or beside the JSON file? | Phase 1 |
 | Q6 | Must several languages of the same standard be linked paragraph by paragraph? | Phase 3 |
 | Q8 | Can the published EN 1993-1-10 and its 2025 amendment draft be obtained? The latest comments refer to them | Phase 3 |
 
@@ -358,3 +367,4 @@ while they are cheap to fix.
 | 2026-12-20 | Colours in comment tables never decide the status of a comment |
 | 2026-12-20 | The Word and comment imports are built before phase 1, to work with real comments early |
 | 2026-12-20 | Earlier drafts are stored in the same file; a paragraph keeps one `id` through all drafts |
+| 2026-12-20 | Pictures are stored inside the JSON file, so that a document stays one file |

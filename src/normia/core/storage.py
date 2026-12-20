@@ -16,9 +16,10 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from normia.core.models import Standard
+from normia.core.pictures import used_pictures
 
 KIND = "normia.standard"
-SCHEMA = 3
+SCHEMA = 4
 
 
 def _add_comment_rounds(content: dict) -> dict:
@@ -39,8 +40,16 @@ def _add_baselines(content: dict) -> dict:
     return {**content, "standard": standard}
 
 
+def _add_pictures(content: dict) -> dict:
+    return {**content, "standard": {**content["standard"], "pictures": {}}}
+
+
 # TRANSLATIONS[n] turns the content of a version n file into version n + 1.
-TRANSLATIONS: dict[int, Callable[[dict], dict]] = {1: _add_comment_rounds, 2: _add_baselines}
+TRANSLATIONS: dict[int, Callable[[dict], dict]] = {
+    1: _add_comment_rounds,
+    2: _add_baselines,
+    3: _add_pictures,
+}
 
 
 class FormatError(Exception):
@@ -55,6 +64,10 @@ class Loaded:
 
 def dumps(standard: Standard) -> str:
     content = {"kind": KIND, "schema": SCHEMA, "standard": standard.model_dump(mode="json")}
+    # Pictures that no text mentions any more are not written.
+    used = used_pictures(standard)
+    pictures = content["standard"]["pictures"]
+    content["standard"]["pictures"] = {key: pictures[key] for key in pictures if key in used}
     return json.dumps(content, ensure_ascii=False, indent=2) + "\n"
 
 

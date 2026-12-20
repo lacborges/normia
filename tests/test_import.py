@@ -1,4 +1,6 @@
 import pytest
+from docx import Document
+from test_markup import png
 from word_files import make_comments, make_draft
 
 from normia.core import comments, outline
@@ -136,3 +138,38 @@ def test_comments_survive_the_deletion_of_their_paragraph(draft, table):
     lost = [c for c in comments.all_comments(standard) if not c.targets]
     assert [c.label for c in lost] == ["XB-003", "XB-004"]
     assert not any(c.place_is_certain for c in lost)
+
+
+def test_pictures_come_with_the_draft(tmp_path):
+    path = tmp_path / "pictures.docx"
+    make_draft(path, png())
+    standard = import_draft(path).standard
+    (key,) = standard.pictures
+    assert standard.pictures[key].width == 96
+    body = articles(standard)["1(1)"].body
+    assert body.endswith(f"![Picture](picture:{key})\n\nFigure 1.1: A shed")
+
+
+def test_an_index_cut_in_two_by_word(tmp_path):
+    document = Document()
+    document.add_heading("Title", 1)
+    paragraph = document.add_paragraph("(1) At T")
+    for text in ("27", "J"):
+        paragraph.add_run(text).font.subscript = True
+    paragraph.add_run("2").font.superscript = True
+    document.save(str(tmp_path / "index.docx"))
+    (article,) = import_draft(tmp_path / "index.docx").standard.sections[0].articles
+    assert article.body == "At $T_{27J}^{2}$"
+
+
+def test_merged_cells_are_marked(tmp_path):
+    document = Document()
+    document.add_heading("Title", 1)
+    table = document.add_table(rows=2, cols=3)
+    for i, cell in enumerate(c for row in table.rows for c in row.cells):
+        cell.text = str(i)
+    table.cell(0, 1).merge(table.cell(0, 2)).text = "wide"
+    table.cell(0, 0).merge(table.cell(1, 0)).text = "high"
+    document.save(str(tmp_path / "table.docx"))
+    (article,) = import_draft(tmp_path / "table.docx").standard.sections[0].articles
+    assert article.body == "| high | wide ||\n| --- | --- | --- |\n| ^^ | 4 | 5 |"

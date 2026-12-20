@@ -102,6 +102,14 @@ class CommentRound(_Model):
     comments: list[Comment] = Field(default_factory=list)
 
 
+class Picture(_Model):
+    """A picture used in the texts, which refer to it as ``![Picture](picture:key)``."""
+
+    media_type: str  # "image/png", "image/jpeg" or "image/svg+xml"
+    data: str  # base64
+    width: int = 0  # wanted width on the screen in pixels, 0 for the natural one
+
+
 class Baseline(_Model):
     """An earlier draft, kept as it was.
 
@@ -125,6 +133,7 @@ class Standard(_Model):
     sections: list[Section] = Field(default_factory=list)
     baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)
+    pictures: dict[str, Picture] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Standard:

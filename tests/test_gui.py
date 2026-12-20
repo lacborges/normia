@@ -1,6 +1,7 @@
 import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QInputDialog, QMessageBox
+from test_markup import png
 from word_files import ROWS, make_comments, make_draft
 
 from normia.core import outline, storage
@@ -272,3 +273,37 @@ def test_another_copy_of_the_table_updates_the_decisions(imported, tmp_path):
     select(imported, "2.1(2)")
     assert imported.comments.current().decision is Decision.OPEN
     assert "Earlier decision: partly accepted" in imported.comments.details.toPlainText()
+
+
+def test_preview_shows_formulas_and_pictures(window, tmp_path):
+    (tmp_path / "shed.png").write_bytes(png())
+    select(window, "2.1(2)")
+    window.insert_picture_from(tmp_path / "shed.png")
+    body = window.editor.forms[Article].fields["body"]
+    assert "](picture:" in body.toPlainText()
+    body.setPlainText(body.toPlainText() + "\n\n$$s=\\frac{a}{b}$$ (2.1)\n\nand $\\frac{1}{2}$ m")
+    window.centre.setCurrentWidget(window.preview)
+    html = window.preview.toHtml()
+    assert html.count("<img") == 3
+    formula = html[html.index("formula:") :]
+    address = "display-" + formula[: formula.index('"')]
+    image = window.preview.loadResource(2, QUrl(address))
+    assert any(image.pixelColor(x, y).alpha() for x in range(image.width()) for y in range(20))
+    select(window, "2")
+    assert "Snow" in window.preview.toPlainText()
+
+
+def test_wrong_formula_is_shown_in_the_preview(window):
+    entry = select(window, "2.1(2)")
+    entry.node.body = "$a_{\\x}_{b}$"
+    window.centre.setCurrentWidget(window.preview)
+    assert "<img" in window.preview.toHtml()
+
+
+def test_unreadable_picture_is_refused(window, monkeypatch, tmp_path):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: shown.append(a[2]))
+    (tmp_path / "bad.png").write_bytes(b"no")
+    select(window, "2.1(2)")
+    window.insert_picture_from(tmp_path / "bad.png")
+    assert shown and not window.isWindowModified()

@@ -9,6 +9,7 @@ from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QHeaderView, QLineEdit, QTreeView, QVBoxLayout, QWidget
 
+from normia.core.markup import plain_text
 from normia.core.models import Section, Standard
 from normia.core.outline import Entry, matches, walk
 
@@ -21,8 +22,8 @@ def label(entry: Entry) -> str:
     if isinstance(node, Standard):
         return " – ".join(part for part in (node.code, node.title) if part) or "Untitled standard"
     if isinstance(node, Section):
-        return f"{node.number}  {node.title or 'Untitled section'}".strip()
-    text = node.title or " ".join(node.body.split()) or "Empty article"
+        return f"{node.number}  {plain_text(node.title) or 'Untitled section'}".strip()
+    text = node.title or " ".join(plain_text(node.body).split()) or "Empty article"
     if len(text) > EXCERPT:
         text = text[:EXCERPT].rstrip() + "…"
     return f"({node.number})  {text}" if node.number else text

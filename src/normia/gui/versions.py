@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from html import escape
-
 from PySide6.QtCore import QUrl, Signal
-from PySide6.QtWidgets import QTextBrowser
 
 from normia.core.baselines import differences, separate, versions
+from normia.core.markup import inline_html
 from normia.core.models import Standard
 from normia.core.outline import Entry
+from normia.gui.richtext import RichText
 
 STYLE = {
     "same": "",
@@ -18,16 +17,11 @@ STYLE = {
 }
 
 
-def _html(text: str) -> str:
-    return escape(text).replace("\n", "<br>")
-
-
-class VersionsPanel(QTextBrowser):
+class VersionsPanel(RichText):
     edited = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setOpenLinks(False)
         self.anchorClicked.connect(self._separate)
         self._standard = Standard()
         self._entry: Entry | None = None
@@ -49,6 +43,10 @@ class VersionsPanel(QTextBrowser):
         if len(found) == 1:
             self.setHtml("<p>This text was not found in an earlier draft.</p>")
             return
+
+        def _html(text: str) -> str:
+            return inline_html(text, self._standard.pictures, self.widest())
+
         parts = [
             f'<p>Changes from the draft before: <span style="{STYLE["added"]}">added</span>, '
             f'<span style="{STYLE["removed"]}">removed</span></p>'
@@ -68,7 +66,7 @@ class VersionsPanel(QTextBrowser):
             else:
                 text = _html(version.text)
             parts.append(f"<p>{text}</p><hr>")
-        self.setHtml("".join(parts))
+        self.show_html("".join(parts), self._standard.pictures)
 
     def _separate(self, link: QUrl) -> None:
         if self._entry is None or link.scheme() != "separate":

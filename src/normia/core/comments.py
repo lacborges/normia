@@ -9,6 +9,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from normia.core.baselines import as_standard, node_text
+from normia.core.markup import plain_text
 from normia.core.models import (
     Baseline,
     Comment,
@@ -124,7 +125,7 @@ _QUOTE = re.compile(r"[“„\"‘]([^”“\"„’]{12,200})[”“\"’]")
 
 
 def _letters(text: str) -> str:
-    return re.sub(r"[\W_]+", "", text).casefold()
+    return re.sub(r"[\W_]+", "", plain_text(text)).casefold()
 
 
 def suggest_draft(standard: Standard, group: CommentRound) -> list[tuple[Baseline | None, int]]:

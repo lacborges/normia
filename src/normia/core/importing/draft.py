@@ -13,6 +13,7 @@ from uuid import UUID
 
 from normia.core.importing.word import Changes, Paragraph, Table, read_word
 from normia.core.models import Article, Section, Standard
+from normia.core.outline import reference, walk
 
 CHECK_TAG = "import-check"
 
@@ -20,7 +21,7 @@ _ARTICLE = re.compile(r"\s*\((\d+[a-z]?|x)\)\s*")
 _NOTE = re.compile(r"NOTES?\b|Note \d* ?to entry", re.UNICODE)
 _NUMBER = re.compile(r"((?:[A-Z]|\d+)(?:\.(?:\d+|x))+)\s+|((?:[A-Z]|\d+))\t\s*")
 _ANNEX = re.compile(r"(?:Annex|Annexe|Anhang)\s+([A-Z])\s*", re.IGNORECASE)
-_FORMULA_NUMBER = re.compile(r"\(([A-Z]?\.?\d+(?:\.\d+)*[a-z]?)\)")
+_FORMULA_NUMBER = re.compile(r"\(([A-Z]?\.?\d+(?:[.-]\d+)*[a-z]?)\)")
 _LATEX = re.compile(r"\$[^$]*\$")
 _CODE = re.compile(r"\b(?:pr|Fpr)?EN\s\d+(?:-\d+)*")
 
@@ -52,6 +53,8 @@ def import_draft(path: Path, changes: Changes = Changes.ACCEPTED) -> ImportedDra
     result = builder.finish()
     result.tracked_changes = word.tracked_changes
     result.saved = word.saved
+    result.standard.pictures = word.pictures
+    builder.report_pictures(word.picture_problems)
     if not result.standard.title:
         result.standard.title = path.stem
     if word.footnotes:
@@ -93,8 +96,7 @@ class _Builder:
             return
         if block.text:
             self._text(block)
-        if block.pictures:
-            self._picture(block)
+        self._drawings(block)
 
     def _is_title(self, block: Paragraph) -> bool:
         """Some formulas have a heading style by mistake: "[N/mm²] (A.1)"."""
@@ -123,8 +125,7 @@ class _Builder:
         self.in_notes = False
         if "x" in number:
             self._remark(section.id, f"{number} {title}: the number is not final")
-        if block.pictures:
-            self._picture(block)
+        self._drawings(block)
 
     def _text(self, block: Paragraph) -> None:
         section, text = self.section, block.text
@@ -162,19 +163,21 @@ class _Builder:
         setattr(self.article, name, before + gap + text)
         self.last_was_item = is_item
 
-    def _picture(self, block: Paragraph) -> None:
-        text = "[Picture not imported]"
-        if block.drawing_text:
-            words = " | ".join(block.drawing_text.split("\n"))
-            text = f"[Picture not imported. Text in it: {words}]"
-        self._append(text)
-        self._check("a picture was not imported")
+    def _drawings(self, block: Paragraph) -> None:
+        """Word can draw shapes and labels itself, often on top of a picture."""
+        if block.labels:
+            self._append(f"[Labels on the drawing: {' | '.join(block.labels.split(chr(10)))}]")
+            self._check("the labels of a drawing were imported as a list")
+        elif block.drawings and not block.text:
+            self._append("[Drawing made in Word, not imported]")
+        if block.drawings:
+            self._check("shapes drawn in Word were not imported")
 
     # --- tables --------------------------------------------------------------------------
 
     def table(self, block: Table) -> None:
         cells = [cell for row in block.rows for cell in row]
-        if not any(cells) and not block.pictures:
+        if not any(cells) and not block.drawings:
             return
         if self.section is None:
             self.cover += [cell for cell in cells if cell]
@@ -188,7 +191,11 @@ class _Builder:
                 for line in cell.split("\n")
                 if line.strip()
             ]
-            words = [line for line in lines if re.search(r"[a-z]{4}", _LATEX.sub("", line))]
+            words = [
+                line
+                for line in lines
+                if "](picture:" in line or re.search(r"[a-z]{4}", _LATEX.sub("", line))
+            ]
             formula = " ".join(line for line in lines if line not in words)
             if formula:
                 text = " ".join(formula.replace("$", "").split())
@@ -197,15 +204,16 @@ class _Builder:
                     self._append(line)
                 self._check(f"formula {numbers[0][0]} should be compared with the source")
             else:
-                for line in words:
+                # A formula mixed with words, or stored as a picture, stays as it is.
+                words = words or ["[Formula not imported]"]
+                self._append(f"{words[0]} {numbers[0][0]}")
+                for line in words[1:]:
                     self._append(line)
-                self._append(f"[Formula not imported] {numbers[0][0]}")
-                self._check(f"formula {numbers[0][0]} was not imported")
+                self._check(f"formula {numbers[0][0]} should be compared with the source")
             return
-        self._append(_markdown(block.rows))
-        if block.pictures:
-            self._append("[Picture in the table not imported]")
-            self._check("a picture in a table was not imported")
+        self._append(_markdown(block))
+        if block.drawings:
+            self._check("shapes drawn in Word were not imported")
 
     # --- result --------------------------------------------------------------------------
 
@@ -221,6 +229,20 @@ class _Builder:
         remark = Remark(node_id, message)
         if remark not in self.remarks:
             self.remarks.append(remark)
+
+    def report_pictures(self, problems: dict[str, str]) -> None:
+        for entry in walk(self.standard):
+            node = entry.node
+            if not isinstance(node, Article):
+                continue
+            text = f"{node.body}\n{node.notes}"
+            messages = [m for key, m in problems.items() if key in text]
+            if "[Picture not imported" in text or "[Picture missing" in text:
+                messages.append("a picture was not imported")
+            for message in messages:
+                if CHECK_TAG not in node.tags:
+                    node.tags = [*node.tags, CHECK_TAG]
+                self._remark(node.id, f"{reference(entry)}: {message}")
 
     def finish(self) -> ImportedDraft:
         cover = "\n".join(self.cover)
@@ -241,11 +263,21 @@ class _Builder:
         return ImportedDraft(self.standard, self.remarks)
 
 
-def _markdown(rows: list[list[str]]) -> str:
-    width = max(len(row) for row in rows)
+def _markdown(table: Table) -> str:
+    """Merged cells are written as in MultiMarkdown: "||" to the left and "^^" upwards."""
+    width = max(len(row) for row in table.rows)
     lines = []
-    for row in rows:
-        cells = [c.replace("|", r"\|").replace("\n", "<br>") for c in row]
-        lines.append("| " + " | ".join(cells + [""] * (width - len(row))) + " |")
+    for i, row in enumerate(table.rows):
+        line = "|"
+        for j in range(width):
+            text = row[j].replace("|", r"\|").replace("\n", "<br>") if j < len(row) else ""
+            merged = table.merged.get((i, j))
+            if merged == "left" and not text:
+                line += "|"
+            elif merged == "above" and not text:
+                line += " ^^ |"
+            else:
+                line += f" {text} |"
+        lines.append(line)
     lines.insert(1, "|" + " --- |" * width)
     return "\n".join(lines)

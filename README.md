@@ -3,8 +3,8 @@
 A desktop application for people who draft technical standards. Edit a standard paragraph by paragraph,
 keep the reasons behind the text, and follow its evolution.
 
-Early version: it imports Word drafts and committee comment tables, shows each comment beside its
-paragraph, and saves everything as JSON. Exports, PDF imports and shared projects are planned, see
+Early version: it imports Word drafts with their formulas, tables and pictures, and committee comment tables.
+It shows each comment beside its paragraph, compares drafts, and saves everything in one JSON file. Exports, PDF imports and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
 ## Try it

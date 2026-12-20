@@ -1,8 +1,11 @@
 """Builds small invented Word files. Real drafts must never enter the repository."""
 
+from io import BytesIO
+
 from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+from docx.shared import Inches
 
 NS = nsdecls("w", "m")
 
@@ -40,13 +43,16 @@ def _number_headings(document) -> None:
     second.append(parse_xml(f'<w:numPr {NS}><w:ilvl w:val="1"/><w:numId w:val="90"/></w:numPr>'))
 
 
-def make_draft(path) -> None:
+def make_draft(path, picture: bytes | None = None) -> None:
     document = Document()
     _number_headings(document)
     document.add_paragraph("prEN 99999-1:2026")
     document.add_paragraph("Design of garden sheds")
     document.add_heading("Scope", 1)
     document.add_paragraph("(1)\tThis document applies to sheds.")
+    if picture:
+        document.add_paragraph().add_run().add_picture(BytesIO(picture), width=Inches(1))
+        document.add_paragraph("Figure 1.1: A shed")
     document.add_paragraph("NOTE 1\tA dog house is a small shed.")
     document.add_heading("Roofs", 1)
     document.add_heading("Snow", 2)

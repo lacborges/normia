@@ -33,12 +33,15 @@ it, but regenerate it with the last command whenever a dependency changes.
 # Layout
 
 ```
-src/normia/core/      models, tree operations, comments, baselines (earlier drafts), checks, storage;
+src/normia/core/      models, tree operations, comments, baselines (earlier drafts), checks, storage,
+                      markup (text to HTML), formulas, pictures;
                       later: exports, sync
 src/normia/core/importing/
-                      word.py (what Word shows), draft.py (tree), comments.py (comment tables)
+                      word.py (what Word shows), draft.py (tree), comments.py (comment tables),
+                      metafile.py (WMF and EMF drawings to SVG)
 src/normia/gui/       PySide6: main window, tree, editor, comments, earlier drafts, import report
-tests/                test_core.py, test_import.py, test_baselines.py, test_gui.py; word_files.py builds invented files
+tests/                test_core.py, test_import.py, test_baselines.py, test_markup.py,
+                      test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
 examples/             invented documents only
 references/           local copies of real standards, ignored by git
@@ -47,6 +50,8 @@ references/           local copies of real standards, ignored by git
 # Tech stack
 
 - Python 3.12 or later, `uv`, `pydantic` v2, `PySide6` (the `PySide6-Essentials` wheel).
+- Formulas: `ziamath` (LaTeX to SVG). Pictures: `pillow`. No web engine: it would triple the size of the
+  installers.
 - Exports: pure Python libraries (`reportlab`, `python-docx`), so that PyInstaller builds cleanly
   without native C/GTK libraries.
 - Shared database: PostgreSQL behind a web API. The desktop application never connects to Postgres.

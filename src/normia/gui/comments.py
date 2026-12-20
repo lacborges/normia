@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from html import escape
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -14,7 +12,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSplitter,
-    QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -23,8 +20,10 @@ from PySide6.QtWidgets import (
 
 from normia.core.baselines import as_standard, node_text
 from normia.core.comments import WHOLE_DOCUMENT, View, comments_in, place
+from normia.core.markup import inline_html, plain_text, to_html
 from normia.core.models import Comment, Decision, Standard
 from normia.core.outline import Entry, reference, walk
+from normia.gui.richtext import RichText
 
 EXCERPT = 2000  # characters of the earlier text shown with a comment
 
@@ -76,7 +75,7 @@ class CommentsPanel(QWidget):
         self.list.currentItemChanged.connect(lambda *_: self._show_details())
         self.list.itemDoubleClicked.connect(lambda *_: self._go_to_place())
 
-        self.details = QTextBrowser()
+        self.details = RichText()
         self.decision = QComboBox()
         for decision in Decision:
             self.decision.addItem(self._icons[decision], decision.value.capitalize(), decision)
@@ -137,7 +136,7 @@ class CommentsPanel(QWidget):
         self.list.clear()
         self._shown = shown
         for comment in shown:
-            excerpt = " ".join(comment.text.split())[:120]
+            excerpt = " ".join(plain_text(comment.text).split())[:120]
             item = QTreeWidgetItem(
                 [
                     self._rounds[comment.id].date,
@@ -201,12 +200,12 @@ class CommentsPanel(QWidget):
                 text = node_text(entry.node)
                 text = text if len(text) <= EXCERPT else text[:EXCERPT].rstrip() + " …"
                 parts.append((f"Text commented on, {reference(entry)} at that time", text))
-        self.details.setHtml(
-            "".join(
-                f"<p><b>{title}</b><br>{escape(text).replace(chr(10), '<br>') or '–'}</p>"
-                for title, text in parts
-            )
-        )
+        pictures, widest = self._standard.pictures, self.details.widest()
+        html = ""
+        for title, text in parts:
+            html += f"<p><b>{inline_html(title)}</b></p>"
+            html += to_html(text, pictures, widest) or "<p>–</p>"
+        self.details.show_html(html, pictures)
 
     def _update_place_button(self) -> None:
         self.place_button.setEnabled(self.current() is not None and self._entry is not None)

@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 3,
+  "schema": 4,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -51,7 +51,7 @@
                 "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
                 "number": "1",
                 "title": "",
-                "body": "Roofs shall be verified for the snow load $s = 0.8\\, s_k$.",
+                "body": "Roofs shall be verified for the snow load of Formula (2.1):\n\n$$s = \\frac{s_{k}}{1 + 0,1 α_{roof}}$$ (2.1)\n\nwhere\n\n$α_{roof}$ is the slope shown in Figure 2.1.\n\n![Picture](picture:83002a07e213f18d)\n\nFigure 2.1: Slope of the roof",
                 "notes": "",
                 "rationale": "",
                 "tags": [
@@ -236,6 +236,13 @@
           }
         ]
       }
-    ]
+    ],
+    "pictures": {
+      "83002a07e213f18d": {
+        "media_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAWgAAADIAgMAAAC44JMcAAAACVBMVEX///8oKCh4lr5QuUftAAABPklEQVR42u3auw3CMBSFYRslI3gfUtAHyZ6SJdiHDaCAkiJxfB92gfhPFVnRVxxdGyEnBEIIIYQQQgghhBDyR8mblVMfOJZ1szZ1kdOSn2Poks47qx3omMvuup+erzmMocu8hiF0rQw/XS3DTafLGsbQ+zPXgZ7XcvzCNKYMD90ow04fzZyPTksOY2hBGTZaVIaJPtyALrp+GjlpcRlqWl6Glm5vQCMds2zm9LSuDA2tLENBF2UZYrp5NJtpQxlC2lKGiFZtQBWtnzkprTiNdLS9jBbtKKNBG2euTatPIzHtLOOA9pZRp4u3jBptO40kdI8y9un5/LoZoLf450rTdWWWOv2RhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoYeSNc+LEiKq/TKZXT8Pna5lw+P+293TQghhIzLB+JCJMjZLe+GAAAAAElFTkSuQmCC",
+        "width": 360
+      }
+    }
   }
 }

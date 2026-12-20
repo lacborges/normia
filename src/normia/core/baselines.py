@@ -8,8 +8,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
+from normia.core.markup import plain_text
 from normia.core.models import Article, Baseline, CommentRound, Node, Section, Standard
 from normia.core.outline import Entry, reference, walk
+from normia.core.pictures import without_pictures
 
 SAME_TEXT = 0.75  # above this similarity, two paragraphs are the same without doubt
 ALIKE = 0.5  # enough for a match that the user should confirm
@@ -50,6 +52,7 @@ def as_standard(standard: Standard, baseline: Baseline | None) -> Standard:
         title=baseline.title,
         language=standard.language,
         sections=baseline.sections,
+        pictures=standard.pictures,
     )
 
 
@@ -61,7 +64,7 @@ def baseline_of(standard: Standard, group: CommentRound) -> Baseline | None:
 
 
 def _words(text: str) -> Counter[str]:
-    return Counter(re.findall(r"\w+", text.casefold())[:500])
+    return Counter(re.findall(r"\w+", plain_text(without_pictures(text)).casefold())[:500])
 
 
 def _similarity(first: Counter[str], second: Counter[str]) -> float:
@@ -182,6 +185,7 @@ def add_earlier_draft(standard: Standard, draft: Standard, title: str, date: str
     for entry in list(walk(draft)):
         if entry.node.id in new_ids:
             entry.node.id = new_ids[entry.node.id]
+    standard.pictures = {**draft.pictures, **standard.pictures}
     standard.baselines = sorted([*standard.baselines, baseline], key=lambda b: b.date)
     return Comparison(baseline, matches, without)
 

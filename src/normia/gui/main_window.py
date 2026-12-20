@@ -29,16 +29,20 @@ from normia.core.baselines import (
 from normia.core.checks import check_numbering
 from normia.core.importing.comments import find_places, read_comments
 from normia.core.importing.draft import ImportedDraft, Remark, import_draft
+from normia.core.importing.pictures import convert_picture
 from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
 from normia.core.models import Article, CommentRound, Decision, Section, Standard
+from normia.core.pictures import PictureError, add_picture, picture_link
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
 from normia.gui.report import ImportReport
+from normia.gui.richtext import Preview
 from normia.gui.tree import StandardTree
 from normia.gui.versions import VersionsPanel
 
 FILE_FILTER = "normia documents (*.json)"
 WORD_FILTER = "Word documents (*.docx)"
+PICTURE_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.tif *.tiff *.wmf *.emf)"
 
 
 class MainWindow(QMainWindow):
@@ -57,7 +61,11 @@ class MainWindow(QMainWindow):
         self.side.addTab(self.versions, "Earlier drafts")
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
-        splitter.addWidget(self.editor)
+        self.preview = Preview()
+        self.centre = QTabWidget()
+        self.centre.addTab(self.editor, "Edit")
+        self.centre.addTab(self.preview, "Preview")
+        splitter.addWidget(self.centre)
         splitter.addWidget(self.side)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([380, 560, 460])
@@ -102,6 +110,7 @@ class MainWindow(QMainWindow):
         self.add_article_action = action("Add &article", self.add_article, "Ctrl+Return")
         self.add_section_action = action("Add &section", self.add_section, "Ctrl+Shift+Return")
         self.add_subsection_action = action("Add s&ubsection", self.add_subsection)
+        self.picture_action = action("Insert &picture…", self.insert_picture)
         self.up_action = action("Move &up", lambda: self.move_node(-1), "Alt+Up")
         self.down_action = action("Move &down", lambda: self.move_node(1), "Alt+Down")
         self.delete_action = action("De&lete…", self.delete_node, "Ctrl+Delete")
@@ -121,6 +130,8 @@ class MainWindow(QMainWindow):
         structure = [self.add_article_action, self.add_section_action, self.add_subsection_action]
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addActions(structure)
+        edit_menu.addSeparator()
+        edit_menu.addAction(self.picture_action)
         edit_menu.addSeparator()
         edit_menu.addActions([self.up_action, self.down_action, self.delete_action])
         edit_menu.addSeparator()
@@ -429,6 +440,25 @@ class MainWindow(QMainWindow):
             after = node if isinstance(node, Article) else None
             self._structure_changed(outline.add_article(section, after).id)
 
+    def insert_picture(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Insert a picture", self._folder(), PICTURE_FILTER
+        )
+        if name:
+            self.insert_picture_from(Path(name))
+
+    def insert_picture_from(self, path: Path) -> None:
+        if self._entry is None or not isinstance(self._entry.node, Article):
+            return
+        try:
+            picture, _ = convert_picture(path.read_bytes())
+        except (OSError, PictureError) as error:
+            QMessageBox.critical(self, "Cannot insert the picture", f"{path}\n\n{error}")
+            return
+        key = add_picture(self.standard.pictures, picture)
+        self.centre.setCurrentWidget(self.editor)
+        self.editor.forms[Article].fields["body"].insertPlainText(picture_link(key))
+
     def add_section(self) -> None:
         section = self._current_section()
         parent = outline.find(self.standard, section.id).parent if section else self.standard
@@ -490,9 +520,11 @@ class MainWindow(QMainWindow):
             self.editor.show_entry(entry)
         self.comments.show_entry(self.standard, entry)
         self.versions.show_entry(self.standard, entry)
+        self.preview.show_entry(self.standard, entry)
         section = self._current_section()
         self.add_article_action.setEnabled(section is not None)
         self.add_subsection_action.setEnabled(section is not None)
+        self.picture_action.setEnabled(entry is not None and isinstance(entry.node, Article))
         self.delete_action.setEnabled(entry is not None and entry.parent is not None)
         self.up_action.setEnabled(entry is not None and outline.can_move(entry, -1))
         self.down_action.setEnabled(entry is not None and outline.can_move(entry, 1))
@@ -517,6 +549,8 @@ class MainWindow(QMainWindow):
         self._check_timer.stop()
         if self.versions.isVisible():
             self.versions.refresh()
+        if self.preview.isVisible():
+            self.preview.refresh()
         issues = check_numbering(self.standard)
         menu = self.issues_button.menu()
         menu.clear()

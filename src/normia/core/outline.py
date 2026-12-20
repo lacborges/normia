@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from uuid import UUID
 
+from normia.core.markup import plain_text
 from normia.core.models import Article, Node, Section, Standard
 
 
@@ -118,5 +119,6 @@ def matches(entry: Entry, query: str) -> bool:
         fields = [node.title, node.body, node.notes, node.rationale, *node.tags]
     else:
         fields = [node.title]
-    text = "\n".join([reference(entry), *fields]).casefold()
+    text = "\n".join([reference(entry), *fields])
+    text = f"{text}\n{plain_text(text)}".casefold()  # so that "TEd" finds "$T_{Ed}$"
     return all(word in text for word in query.casefold().split())
