@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -25,28 +24,17 @@ from normia.core.models import Comment, Decision, Standard
 from normia.core.observations import observation_of
 from normia.core.outline import Entry, reference, walk
 from normia.gui.richtext import RichText
+from normia.gui.theme import BLUE, GREEN, GREY, RED, YELLOW, dot
 
 EXCERPT = 2000  # characters of the earlier text shown with a comment
 
 COLOURS = {
-    Decision.ACCEPTED: "#3a9d4f",
-    Decision.PARTLY_ACCEPTED: "#e0a800",
-    Decision.REFUSED: "#cc3b3b",
-    Decision.OPEN: "#3b7dcc",
-    Decision.TO_CHECK: "#8a8a8a",
+    Decision.ACCEPTED: GREEN,
+    Decision.PARTLY_ACCEPTED: YELLOW,
+    Decision.REFUSED: RED,
+    Decision.OPEN: BLUE,
+    Decision.TO_CHECK: GREY,
 }
-
-
-def _dot(colour: str) -> QIcon:
-    pixmap = QPixmap(12, 12)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor(colour))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawEllipse(1, 1, 10, 10)
-    painter.end()
-    return QIcon(pixmap)
 
 
 class CommentsPanel(QWidget):
@@ -62,7 +50,7 @@ class CommentsPanel(QWidget):
         self._earlier: dict = {}  # baseline id -> node id -> entry
         self._rounds: dict = {}  # comment id -> round
         self._shown: list[Comment] = []
-        self._icons = {decision: _dot(colour) for decision, colour in COLOURS.items()}
+        self._icons = {decision: dot(tint) for decision, tint in COLOURS.items()}
 
         self.heading = QLabel()
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
@@ -71,7 +59,7 @@ class CommentsPanel(QWidget):
         self.view.currentTextChanged.connect(lambda _: self._fill())
 
         self.list = QTreeWidget(rootIsDecorated=False, uniformRowHeights=True)
-        self.list.setHeaderLabels(["Round", "No.", "Place", "Type", "Decision", "Comment"])
+        self.list.setHeaderLabels(["Round", "No.", "Decision", "Place", "Type", "Comment"])
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.list.currentItemChanged.connect(lambda *_: self._show_details())
@@ -146,13 +134,13 @@ class CommentsPanel(QWidget):
                 [
                     self._rounds[comment.id].date,
                     comment.label,
+                    comment.decision,
                     self._place(comment),
                     " ".join(comment.kind.split()),
-                    comment.decision,
                     excerpt,
                 ]
             )
-            item.setIcon(4, self._icons[comment.decision])
+            item.setIcon(2, self._icons[comment.decision])
             self.list.addTopLevelItem(item)
         if shown:
             # After placing a comment the next one takes its position in the list.

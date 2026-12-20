@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPlainTextEdit,
     QSplitter,
     QStackedWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -96,7 +100,9 @@ class ArticleForm(_Form):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.addRow("Number", self.line("number", "3"))
         form.addRow("Title", self.line("title", "Optional"))
-        form.addRow("Text", self.text("body", "Markdown, with formulas between $ signs"))
+        body = self.text("body", "Write here. Formulas stand between $ signs, see the buttons")
+        form.addRow("", self._helpers(body))
+        form.addRow("Text", body)
         form.addRow("Notes", self.text("notes", "Notes published with this paragraph"))
 
         inspector = QGroupBox("For drafters, not published")
@@ -113,6 +119,52 @@ class ArticleForm(_Form):
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(splitter, 1)
+
+    def _helpers(self, body: QPlainTextEdit) -> QWidget:
+        """Buttons for what is hard to type."""
+        bar = QWidget()
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        def insert(before: str, after: str = "") -> None:
+            """Put the selected text between the two parts, or the cursor."""
+            cursor = body.textCursor()
+            chosen = cursor.selectedText()
+            cursor.insertText(before + chosen + after)
+            if not chosen:
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.MoveAnchor, len(after)
+                )
+                body.setTextCursor(cursor)
+            body.setFocus()
+
+        for text, tip, parts in (
+            ("xₐ", "Symbol with an index", ("$", "_{}$")),
+            ("x²", "Symbol with an exponent", ("$", "^{}$")),
+            ("a/b", "Fraction", (r"$\frac{", "}{}$")),
+            ("√", "Root", (r"$\sqrt{", "}$")),
+            ("(1)", "Numbered formula on its own line", ("\n\n$$", "$$ (1)\n\n")),
+            ("•", "List item", ("\n- ", "")),
+            ("B", "Bold", ("**", "**")),
+        ):
+            button = QToolButton(text=text, toolTip=tip, autoRaise=True)
+            button.clicked.connect(lambda _=False, p=parts: insert(*p))
+            layout.addWidget(button)
+        symbols = QToolButton(text="αβγ ≤", toolTip="Symbols", autoRaise=True)
+        symbols.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(symbols)
+        for name, characters in (
+            ("Small Greek letters", "αβγδεζηθικλμνξπρστφχψω"),
+            ("Capital Greek letters", "ΓΔΘΛΞΠΣΦΨΩ"),
+            ("Signs", "≤≥≠≈±×·°∞→√∑∫∅′″–—"),
+        ):
+            part = menu.addMenu(name)
+            for character in characters:
+                part.addAction(character, lambda c=character: insert(c))
+        symbols.setMenu(menu)
+        layout.addWidget(symbols)
+        layout.addStretch()
+        return bar
 
 
 class Editor(QStackedWidget):

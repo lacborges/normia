@@ -2,7 +2,7 @@ import base64
 
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QToolButton
 from test_markup import png
 from word_files import ROWS, make_comments, make_draft
 
@@ -20,10 +20,14 @@ from normia.core.models import (
     Standard,
 )
 from normia.core.observations import propose
+from normia.core.overview import Task
+from normia.core.settings import load_settings
 from normia.gui.annexes import AnnexDialog
+from normia.gui.import_dialog import ImportDialog
 from normia.gui.main_window import MainWindow
 from normia.gui.observations import ProposalDialog
 from normia.gui.richtext import picture_png
+from normia.gui.theme import is_dark
 
 
 @pytest.fixture
@@ -216,7 +220,7 @@ def test_correct_a_decision(imported):
     panel.decision.setCurrentIndex(panel.decision.findData(Decision.OPEN))
     panel.decision.activated.emit(0)
     assert panel._shown[0].decision is Decision.OPEN
-    assert panel.list.topLevelItem(0).text(4) == "open"
+    assert panel.list.topLevelItem(0).text(2) == "open"
 
 
 def test_comments_are_saved(imported, tmp_path):
@@ -531,3 +535,134 @@ def test_annex_dialog(window):
     dialog.fields["country"].setText(" AT ")
     dialog.accept()
     assert annex.country == "AT"
+
+
+# --- start, undo, going back, overview ---------------------------------------------------
+
+
+def test_start_page(qtbot, standard, tmp_path):
+    storage.save(standard, tmp_path / "sheds.json")
+    first = MainWindow()
+    qtbot.addWidget(first)
+    assert first.pages.currentWidget() is first.start
+    first.open_path(tmp_path / "sheds.json")
+    assert first.pages.currentWidget() is first.splitter
+    first.settings.recent.append(str(tmp_path / "gone.json"))
+    first.close()
+
+    second = MainWindow()
+    qtbot.addWidget(second)
+    second.show_start()
+    assert second.start.recent.count() == 1  # the missing file is not offered
+    second.start.recent.itemAt(0).widget().click()
+    assert second.standard == standard
+
+
+def test_undo_in_the_window(window, monkeypatch):
+    before = storage.dumps(window.standard)
+    entry = select(window, "2.1(2)")
+    window.editor.forms[Article].fields["body"].setPlainText("Other text.")
+    window.undo_action.trigger()
+    assert storage.dumps(window.standard) == before
+    assert not window.isWindowModified()
+    assert window.tree.selected_id() == entry.node.id
+    assert "slope" in window.editor.forms[Article].fields["body"].toPlainText()
+    window.redo_action.trigger()
+    assert window._entry.node.body == "Other text."
+    window.undo_action.trigger()
+
+    answer(monkeypatch, QMessageBox.StandardButton.Yes)
+    select(window, "2")
+    window.delete_action.trigger()
+    window.add_section()
+    assert [s.number for s in window.standard.sections] == ["1", "2"]
+    window.undo_action.trigger()
+    assert [s.number for s in window.standard.sections] == ["1"]
+    window.undo_action.trigger()
+    assert storage.dumps(window.standard) == before
+    assert not window.undo_action.isEnabled()
+
+
+def test_editing_goes_on_after_undo(window):
+    select(window, "2.1(2)")
+    body = window.editor.forms[Article].fields["body"]
+    body.setPlainText("One.")
+    window.undo()
+    body.setPlainText("Two.")
+    assert window.standard.sections[1].sections[0].articles[1].body == "Two."
+    window.save_action.trigger()
+    window.undo()
+    assert window.isWindowModified()
+
+
+def test_go_back_and_forward(window):
+    select(window, "1(1)")
+    select(window, "2.1(2)")
+    window.back_action.trigger()
+    assert outline.reference(window._entry) == "1(1)"
+    window.back_action.trigger()
+    assert not window.back_action.isEnabled()
+    window.forward_action.trigger()
+    window.forward_action.trigger()
+    assert outline.reference(window._entry) == "2.1(2)"
+
+
+def test_overview_leads_to_the_work(imported):
+    imported.centre.setCurrentWidget(imported.overview)
+    buttons = [
+        imported.overview.tasks.itemAt(i).widget() for i in range(imported.overview.tasks.count())
+    ]
+    places = next(b for b in buttons if "place must be checked" in b.text())
+    assert places.text().split()[0] == "2"
+    places.click()
+    assert labels(imported) == ["XB-005", "XC-006"]
+    for task in Task:
+        if task is not Task.NUMBERING:
+            imported._do_task(task)
+    imported.centre.setCurrentWidget(imported.overview)
+    imported.overview.clauses.cellClicked.emit(1, 0)
+    assert outline.reference(imported._entry) == "2"
+
+
+def test_import_dialog(qtbot, tmp_path):
+    make_draft(tmp_path / "draft.docx")
+    make_comments(tmp_path / "table.docx")
+    (tmp_path / "bad.docx").write_bytes(b"no")
+    window = MainWindow()
+    qtbot.addWidget(window, before_close_func=lambda w: w.setWindowModified(False))
+    window.show()
+    dialog = ImportDialog("", window)
+    assert not dialog.ok.isEnabled()
+    dialog.add([tmp_path / "table.docx"])
+    assert not dialog.ok.isEnabled()
+    dialog.add([tmp_path / "draft.docx", tmp_path / "table.docx", tmp_path / "bad.docx"])
+    assert [s.is_comments for s in dialog.sources] == [False, True]
+    assert "bad.docx" in dialog.message.text()
+    dialog.table.cellWidget(0, 2).textEdited.emit("Draft 1")
+    dialog.accept()
+    window.import_sources(dialog.sources)
+    assert window.standard.version == "Draft 1"
+    assert len(window.standard.comment_rounds[0].comments) == 6
+    assert window.centre.currentWidget() is window.overview
+    assert "Draft 1: first version" in window.report.list.item(0).text()
+
+
+def test_helpers_of_the_editor(window):
+    select(window, "2.1(2)")
+    form = window.editor.forms[Article]
+    body = form.fields["body"]
+    body.setPlainText("")
+    button = next(b for b in form.findChildren(QToolButton) if b.toolTip() == "Fraction")
+    button.click()
+    body.insertPlainText("a")
+    assert window._entry.node.body == "$\\frac{a}{}$"
+
+
+def test_themes(window):
+    window.set_theme("dark")
+    assert is_dark()
+    assert load_settings().theme == "dark"
+    window.centre.setCurrentWidget(window.preview)
+    select(window, "2.1(2)")
+    window.set_theme("light")
+    assert not is_dark()

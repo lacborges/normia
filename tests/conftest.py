@@ -35,3 +35,9 @@ def standard() -> Standard:
             ),
         ],
     )
+
+
+@pytest.fixture(autouse=True)
+def own_settings(tmp_path_factory, monkeypatch):
+    """Tests must not touch the settings of the person who runs them."""
+    monkeypatch.setenv("NORMIA_CONFIG_DIR", str(tmp_path_factory.mktemp("settings")))

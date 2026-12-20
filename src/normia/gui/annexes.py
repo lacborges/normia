@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -31,16 +30,17 @@ from normia.core.markup import plain_text
 from normia.core.models import Article, Choice, NationalAnnex, Section, Standard
 from normia.core.outline import Entry
 from normia.gui.richtext import RichText
+from normia.gui.theme import BLUE, GREEN, GREY, RED, YELLOW, dot
 from normia.gui.versions import changes_html
 
 COLOURS = {
-    Choice.UNDECIDED: "#8a8a8a",
-    Choice.RECOMMENDED: "#3a9d4f",
-    Choice.NATIONAL: "#e0a800",
-    Choice.INFORMATION: "#3b7dcc",
-    Choice.NORMATIVE: "#3a9d4f",
-    Choice.INFORMATIVE: "#3b7dcc",
-    Choice.NOT_APPLICABLE: "#cc3b3b",
+    Choice.UNDECIDED: GREY,
+    Choice.RECOMMENDED: GREEN,
+    Choice.NATIONAL: YELLOW,
+    Choice.INFORMATION: BLUE,
+    Choice.NORMATIVE: GREEN,
+    Choice.INFORMATIVE: BLUE,
+    Choice.NOT_APPLICABLE: GREY,
 }
 
 
@@ -225,7 +225,7 @@ class AnnexesPanel(QWidget):
         text = " ".join(plain_text(row.choice.text).split())[:120] if row.choice else ""
         for column, value in enumerate((row.annex.country, row.place, status(row), text)):
             item.setText(column, value)
-        item.setForeground(2, QColor("#cc3b3b" if row.must_be_checked else COLOURS[row.status]))
+        item.setIcon(2, dot(RED if row.must_be_checked else COLOURS[row.status]))
 
     def _show_current(self) -> None:
         row = self.current()
@@ -355,7 +355,7 @@ class ChoicesTable(QWidget):
         for row in found:
             at = places.index(row.place), next(i for i, a in enumerate(annexes) if a is row.annex)
             item = QTableWidgetItem(status(row))
-            item.setForeground(QColor("#cc3b3b" if row.must_be_checked else COLOURS[row.status]))
+            item.setIcon(dot(RED if row.must_be_checked else COLOURS[row.status]))
             if row.choice and row.choice.text:
                 item.setToolTip(plain_text(row.choice.text)[:500])
             self.table.setItem(*at, item)

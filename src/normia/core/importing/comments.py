@@ -265,6 +265,19 @@ def read_comments(path: Path) -> CommentRound:
     return CommentRound(title=title, date=date, saved=word.saved, comments=comments)
 
 
+def is_comment_table(document) -> bool:
+    """A committee table has its eight titles in the first row or in the page header."""
+    tables = [*document.tables[:3]]
+    for section in document.sections:
+        tables += section.header.tables
+    for table in tables:
+        for row in table.rows[:3]:
+            cells = [cell.text for cell in row.cells]
+            if len(cells) == COLUMNS and _is_heading(cells):
+                return True
+    return False
+
+
 def _is_heading(row: list[str]) -> bool:
     return "comment" in row[5].casefold() and "change" in row[6].casefold() and len(row[5]) < 30
 

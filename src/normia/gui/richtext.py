@@ -25,6 +25,7 @@ from normia.core.markup import DISPLAY, FORMULA, formula_of, node_html
 from normia.core.models import Picture, Standard
 from normia.core.outline import Entry
 from normia.core.pictures import picture_bytes
+from normia.gui.theme import colour as theme_colour
 
 PICTURE = "picture:"
 
@@ -126,7 +127,7 @@ class RichText(QTextBrowser):
             image.setDevicePixelRatio(sharpness)
             painter = QPainter(image)
             painter.setFont(self.font())
-            painter.setPen(QColor("#cc3b3b"))
+            painter.setPen(QColor(theme_colour("warning")))
             painter.drawText(QRectF(2, 0, width, metrics.height()), latex)
             painter.end()
             image.setDevicePixelRatio(1)

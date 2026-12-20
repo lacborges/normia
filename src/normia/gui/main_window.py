@@ -5,8 +5,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QByteArray, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QSplitter,
+    QStackedWidget,
     QTabWidget,
     QToolButton,
 )
@@ -38,8 +39,10 @@ from normia.core.baselines import (
     save_version,
 )
 from normia.core.checks import check_numbering
+from normia.core.comments import View
+from normia.core.importing.batch import WordSource, import_all
 from normia.core.importing.comments import find_places, read_comments
-from normia.core.importing.draft import ImportedDraft, Remark, import_draft
+from normia.core.importing.draft import CHECK_TAG, ImportedDraft, Remark, import_draft
 from normia.core.importing.pictures import convert_picture
 from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
 from normia.core.models import (
@@ -53,6 +56,7 @@ from normia.core.models import (
     Standard,
 )
 from normia.core.observations import count_active, from_comment, observation_of
+from normia.core.overview import Task
 from normia.core.pictures import PictureError, add_picture, picture_link
 from normia.core.reports import (
     write_annex,
@@ -61,13 +65,19 @@ from normia.core.reports import (
     write_overview,
     write_version_changes,
 )
+from normia.core.settings import load_settings, save_settings
+from normia.core.undo import UndoHistory
 from normia.gui.annexes import AnnexDialog, AnnexesPanel, ChoicesTable
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
 from normia.gui.history import HistoryPanel
+from normia.gui.import_dialog import ImportDialog
 from normia.gui.observations import ObservationsPanel, today
+from normia.gui.overview import OverviewPanel
 from normia.gui.report import ImportReport
 from normia.gui.richtext import Preview, picture_png
+from normia.gui.start import StartPage
+from normia.gui.theme import apply_theme, icon
 from normia.gui.tree import StandardTree
 from normia.gui.versions import VersionsPanel
 
@@ -82,6 +92,7 @@ class MainWindow(QMainWindow):
         self.standard = Standard()
         self.path: Path | None = None
         self._entry: outline.Entry | None = None
+        self._travelling = False
 
         self.tree = StandardTree()
         self.editor = Editor()
@@ -93,11 +104,13 @@ class MainWindow(QMainWindow):
         self.side.addTab(self.versions, "Earlier drafts")
         self.side.addTab(self.observations, "Observations")
         self.annexes = AnnexesPanel()
-        self.side.addTab(self.annexes, "National annexes")
+        self.side.addTab(self.annexes, "National")
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
         self.preview = Preview()
         self.centre = QTabWidget()
+        self.overview = OverviewPanel()
+        self.centre.addTab(self.overview, "Overview")
         self.centre.addTab(self.editor, "Edit")
         self.centre.addTab(self.preview, "Preview")
         self.history = HistoryPanel()
@@ -107,9 +120,17 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self.centre)
         splitter.addWidget(self.side)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([380, 560, 460])
-        self.setCentralWidget(splitter)
+        splitter.setSizes([360, 540, 500])
+        self.splitter = splitter
+        self.start = StartPage()
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.start)
+        self.pages.addWidget(splitter)
+        self.setCentralWidget(self.pages)
         self.resize(1400, 800)
+        self.setAcceptDrops(True)
+        self.settings = load_settings()
+        self._restore_layout()
         self.report: ImportReport | None = None
 
         self.issues_button = QToolButton(
@@ -121,7 +142,20 @@ class MainWindow(QMainWindow):
         self._check_timer = QTimer(self, singleShot=True, interval=400)
         self._check_timer.timeout.connect(self.check)
 
+        # Typing is remembered as one step when there is a short pause.
+        self._undo = UndoHistory(self.standard)
+        self._undo_timer = QTimer(self, singleShot=True, interval=700)
+        self._undo_timer.timeout.connect(self._remember)
+        self._visited: list = []
+        self._ahead: list = []
+
         self._create_actions()
+        self.start.new_requested.connect(self.new_document)
+        self.start.open_requested.connect(self.open_document)
+        self.start.import_requested.connect(self.import_files)
+        self.start.file_requested.connect(self._open_recent)
+        self.overview.task_requested.connect(self._do_task)
+        self.overview.node_requested.connect(self._select_if_present)
         self.tree.selected.connect(self._node_selected)
         self.editor.edited.connect(self._node_edited)
         self.comments.edited.connect(self._comments_edited)
@@ -139,6 +173,7 @@ class MainWindow(QMainWindow):
         self.annexes.edited.connect(self._annexes_edited)
         self.choices.chosen.connect(self._show_choice)
         self._show_document(Standard(), None)
+        self.show_start()
 
     def _create_actions(self) -> None:
         def action(text, slot, shortcut=None) -> QAction:
@@ -172,13 +207,21 @@ class MainWindow(QMainWindow):
         self.find_action = action("&Find", self._focus_search, keys.Find)
 
         file_menu = self.menuBar().addMenu("&File")
-        file_menu.addActions([self.new_action, self.open_action])
+        self.start_action = action("S&tart page", self.show_start)
+        self.import_files_action = action("&Several files in one step…", self.import_files)
+        self.undo_action = action("&Undo", self.undo, keys.Undo)
+        self.redo_action = action("&Redo", self.redo, keys.Redo)
+        self.back_action = action("&Back", lambda: self._travel(-1), "Alt+Left")
+        self.forward_action = action("&Forward", lambda: self._travel(1), "Alt+Right")
+        file_menu.addActions([self.start_action, self.new_action, self.open_action])
+        self.recent_menu = file_menu.addMenu("Open &recent")
         file_menu.addSeparator()
         file_menu.addActions([self.save_action, self.save_as_action, self.save_version_action])
         file_menu.addSeparator()
         import_menu = file_menu.addMenu("&Import")
         import_menu.addActions(
             [
+                self.import_files_action,
                 self.import_draft_action,
                 self.import_newer_action,
                 self.import_earlier_action,
@@ -189,13 +232,23 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.quit_action)
         structure = [self.add_article_action, self.add_section_action, self.add_subsection_action]
         edit_menu = self.menuBar().addMenu("&Edit")
+        edit_menu.addActions([self.undo_action, self.redo_action])
+        edit_menu.addSeparator()
         edit_menu.addActions(structure)
         edit_menu.addSeparator()
         edit_menu.addActions([self.picture_action, self.add_observation_action])
         edit_menu.addSeparator()
         edit_menu.addActions([self.up_action, self.down_action, self.delete_action])
         edit_menu.addSeparator()
-        edit_menu.addAction(self.find_action)
+        edit_menu.addActions([self.find_action, self.back_action, self.forward_action])
+        view_menu = self.menuBar().addMenu("&View")
+        themes = QActionGroup(self)
+        for name, value in (("As the &system", "system"), ("&Light", "light"), ("&Dark", "dark")):
+            theme = action(name, lambda v=value: self.set_theme(v))
+            theme.setCheckable(True)
+            theme.setChecked(self.settings.theme == value)
+            themes.addAction(theme)
+            view_menu.addAction(theme)
         report_menu = self.menuBar().addMenu("&Reports")
         for text, title, name, writer, purpose in (
             ("&Corrigendum draft…", "Corrigendum draft", "corrigendum", write_changes,
@@ -241,11 +294,203 @@ class MainWindow(QMainWindow):
         toolbar = self.addToolBar("Main")
         toolbar.setObjectName("main-toolbar")
         toolbar.setMovable(False)
-        toolbar.addActions([self.open_action, self.save_action])
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        toolbar.addActions([self.open_action, self.import_files_action, self.save_action])
+        toolbar.addSeparator()
+        toolbar.addActions(
+            [self.undo_action, self.redo_action, self.back_action, self.forward_action]
+        )
+        for quiet in (self.undo_action, self.redo_action, self.back_action, self.forward_action):
+            button = toolbar.widgetForAction(quiet)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         toolbar.addSeparator()
         toolbar.addActions(structure)
         toolbar.addSeparator()
         toolbar.addAction(self.add_observation_action)
+
+        self.import_files_action.setIconText("Import")
+        self._set_icons()
+
+    def _set_icons(self) -> None:
+        for action, name in (
+            (self.new_action, "new"),
+            (self.open_action, "open"),
+            (self.import_files_action, "import"),
+            (self.save_action, "save"),
+            (self.undo_action, "undo"),
+            (self.redo_action, "redo"),
+            (self.back_action, "back"),
+            (self.forward_action, "forward"),
+            (self.add_article_action, "article"),
+            (self.add_section_action, "section"),
+            (self.add_subsection_action, "subsection"),
+            (self.add_observation_action, "observation"),
+            (self.picture_action, "picture"),
+        ):
+            action.setIcon(icon(name))
+        for tabs, names in (
+            (self.centre, ("overview", "edit", "preview", "versions", "country")),
+            (self.side, ("comment", "versions", "observation", "country")),
+        ):
+            for position, name in enumerate(names):
+                tabs.setTabIcon(position, icon(name))
+        self.start.refresh_icons()
+
+    # --- start page, theme and layout ----------------------------------------------------
+
+    def show_start(self) -> None:
+        self.start.show_recent(self.settings.recent)
+        self.pages.setCurrentWidget(self.start)
+
+    def set_theme(self, theme: str) -> None:
+        self.settings.theme = theme
+        save_settings(self.settings)
+        apply_theme(theme)
+        self._set_icons()
+        self._show_comments()
+        for panel in (self.preview, self.versions):
+            if panel.isVisible():
+                panel.refresh()
+
+    def _restore_layout(self) -> None:
+        if self.settings.geometry:
+            self.restoreGeometry(QByteArray.fromBase64(self.settings.geometry.encode()))
+        if len(self.settings.columns) == self.splitter.count():
+            self.splitter.setSizes(self.settings.columns)
+
+    def _save_layout(self) -> None:
+        self.settings.geometry = self.saveGeometry().toBase64().data().decode()
+        if self.pages.currentWidget() is self.splitter and self.side.isVisible():
+            self.settings.columns = self.splitter.sizes()
+        save_settings(self.settings)
+
+    def _used(self, path: Path) -> None:
+        self.settings.add_recent(path)
+        save_settings(self.settings)
+        self._fill_recent_menu()
+
+    def _fill_recent_menu(self) -> None:
+        self.recent_menu.clear()
+        for name in self.settings.recent:
+            path = Path(name)
+            if path.is_file():
+                self.recent_menu.addAction(path.name, lambda p=path: self._open_recent(p))
+        self.recent_menu.setEnabled(not self.recent_menu.isEmpty())
+
+    def _open_recent(self, path: Path) -> None:
+        if self._may_leave_document():
+            self.open_path(path)
+
+    def dragEnterEvent(self, event) -> None:
+        if self._dropped(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        paths = self._dropped(event)
+        event.acceptProposedAction()
+        # The dialog must not open inside the drop, or the file manager would wait for it.
+        QTimer.singleShot(0, lambda: self.open_dropped(paths))
+
+    @staticmethod
+    def _dropped(event) -> list[Path]:
+        paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
+        return [p for p in paths if p.suffix.casefold() in (".docx", ".json")]
+
+    def open_dropped(self, paths: list[Path]) -> None:
+        words = [path for path in paths if path.suffix.casefold() == ".docx"]
+        if words:
+            self.import_files(words)
+        elif paths:
+            self._open_recent(paths[0])
+
+    # --- undo ----------------------------------------------------------------------------
+
+    def setWindowModified(self, modified: bool) -> None:
+        """Every change goes through here, so this is where undo notices it."""
+        super().setWindowModified(modified)
+        if modified:
+            self._undo_timer.start()
+            self.undo_action.setEnabled(True)
+
+    def _remember(self) -> None:
+        self._undo_timer.stop()
+        self._undo.remember(self.standard)
+        self._update_undo()
+
+    def _update_undo(self) -> None:
+        self.undo_action.setEnabled(self._undo.can_undo)
+        self.redo_action.setEnabled(self._undo.can_redo)
+
+    def undo(self) -> None:
+        self._remember()
+        if self._undo.can_undo:
+            self._replace(self._undo.undo(self.standard))
+
+    def redo(self) -> None:
+        self._remember()
+        if self._undo.can_redo:
+            self._replace(self._undo.redo(self.standard))
+
+    def _replace(self, standard: Standard) -> None:
+        """Show another state of the same document, at the same place if it exists."""
+        selected = self.tree.selected_id()
+        self.standard = standard
+        ids = {entry.node.id for entry in outline.walk(standard)}
+        self.tree.show_standard(standard, selected if selected in ids else standard.id)
+        self._show_comments()
+        self.check()
+        super().setWindowModified(not self._undo.is_saved or self.path is None)
+        self._undo_timer.stop()
+        self._update_undo()
+
+    # --- going back ----------------------------------------------------------------------
+
+    def _travel(self, direction: int) -> None:
+        source, target = (
+            (self._visited, self._ahead) if direction < 0 else (self._ahead, self._visited)
+        )
+        ids = {entry.node.id for entry in outline.walk(self.standard)}
+        while source:
+            node_id = source.pop()
+            if node_id in ids:
+                target.append(self._entry.node.id if self._entry else self.standard.id)
+                self._travelling = True
+                self.tree.select(node_id)
+                self._travelling = False
+                break
+        self._update_travel()
+
+    def _update_travel(self) -> None:
+        self.back_action.setEnabled(bool(self._visited))
+        self.forward_action.setEnabled(bool(self._ahead))
+
+    # --- overview ------------------------------------------------------------------------
+
+    def _do_task(self, task: Task) -> None:
+        """Go to the place in the window where the task can be done."""
+        views = {
+            Task.PLACES: View.PLACE_TO_CHECK,
+            Task.DECISIONS: View.DECISION_TO_CHECK,
+            Task.OPEN_COMMENTS: View.OPEN,
+        }
+        if task is Task.IMPORT:
+            self.tree.search.setText(CHECK_TAG)
+            self.centre.setCurrentWidget(self.preview)
+        elif task is Task.NUMBERING:
+            self.tree.select(check_numbering(self.standard)[0].node_id)
+            self.centre.setCurrentWidget(self.editor)
+        elif task in views:
+            self.tree.select(self.standard.id)
+            self.side.setCurrentWidget(self.comments)
+            self.comments.view.setCurrentText(views[task].value)
+            self.centre.setCurrentWidget(self.preview)
+        elif task in (Task.OBSERVATIONS, Task.PROPOSALS):
+            self.tree.select(self.standard.id)
+            self.side.setCurrentWidget(self.observations)
+            self.observations.view.setCurrentIndex(1)
+        else:
+            self.side.setCurrentWidget(self.annexes)
+            self.centre.setCurrentWidget(self.choices)
 
     # --- files ---------------------------------------------------------------------------
 
@@ -267,6 +512,9 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Cannot open the file", f"{path}\n\n{error}")
             return False
         self._show_document(loaded.standard, path)
+        self._used(path)
+        if loaded.standard.comment_rounds or loaded.standard.baselines:
+            self.centre.setCurrentWidget(self.overview)
         if loaded.upgraded_from is not None:
             self.setWindowModified(True)
             self.statusBar().showMessage(
@@ -293,7 +541,10 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Cannot save the file", f"{path}\n\n{error}")
             return False
         self.path = path
+        self._remember()
+        self._undo.mark_saved()
         self.setWindowModified(False)
+        self._used(path)
         self._update_title()
         self.statusBar().showMessage(f"Saved {path}", 5000)
         return True
@@ -322,8 +573,38 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         event.setAccepted(self._may_leave_document())
+        if event.isAccepted():
+            self._save_layout()
 
     # --- imports -------------------------------------------------------------------------
+
+    def import_files(self, paths: list[Path] | None = None) -> None:
+        """The guided import of drafts and comment tables."""
+        if not self._may_leave_document():
+            return
+        dialog = ImportDialog(self._folder(), self)
+        if paths:
+            dialog.add(paths)
+        if dialog.exec():
+            self.import_sources(dialog.sources)
+
+    def import_sources(self, sources: list[WordSource]) -> None:
+        try:
+            with self._busy():
+                result = import_all(sources)
+        except (OSError, ImportFailed) as error:
+            QMessageBox.critical(self, "Cannot import the files", str(error))
+            return
+        self._show_document(result.standard, None)
+        self.setWindowModified(True)
+        self.centre.setCurrentWidget(self.overview)
+        remarks = [Remark(None, message) for message in result.messages] + result.remarks
+        text = (
+            f"{len(sources)} files were imported. The first lines say what was done with each "
+            "file. The others are points of the current text to compare with the source: click "
+            "one to go there."
+        )
+        self._show_report("the files", remarks, text)
 
     def import_draft(self) -> None:
         if not self._may_leave_document():
@@ -583,9 +864,7 @@ class MainWindow(QMainWindow):
         inside = ""
         if isinstance(entry.node, Section):
             inside = " and everything inside it"
-        answer = QMessageBox.question(
-            self, "Delete", f"Delete {what}{inside}? This cannot be undone."
-        )
+        answer = QMessageBox.question(self, "Delete", f"Delete {what}{inside}? You can undo it.")
         if answer == QMessageBox.StandardButton.Yes:
             outline.remove(entry)
             comments.release_lost_places(self.standard)
@@ -593,6 +872,7 @@ class MainWindow(QMainWindow):
 
     def _structure_changed(self, select) -> None:
         self.setWindowModified(True)
+        self._remember()  # each change of the structure is a step of its own
         self.tree.show_standard(self.standard, select)
         self._show_comments()
         self.check()
@@ -605,9 +885,16 @@ class MainWindow(QMainWindow):
         if self.report is not None:
             self.report.close()
             self.report = None
+        self._undo = UndoHistory(standard)
+        self._undo_timer.stop()
+        self._entry, self._visited, self._ahead = None, [], []
+        self.pages.setCurrentWidget(self.splitter)
         self.tree.show_standard(standard, standard.id, fresh=True)
         self._show_comments()
         self.setWindowModified(False)
+        self._update_undo()
+        self._update_travel()
+        self._fill_recent_menu()
         self.statusBar().clearMessage()
         self._update_title()
         self.check()
@@ -616,6 +903,10 @@ class MainWindow(QMainWindow):
         shown = self._entry.node.id if self._entry else None
         entry = outline.find(self.standard, node_id) if node_id else None
         same = entry is not None and shown == node_id and entry.node is self._entry.node
+        if entry is not None and shown not in (None, entry.node.id) and not self._travelling:
+            self._visited = [*self._visited[-99:], shown]
+            self._ahead.clear()
+            self._update_travel()
         self._entry = entry
         if not same:  # reloading the form would lose the cursor and its undo history
             self.editor.show_entry(entry)
@@ -641,6 +932,7 @@ class MainWindow(QMainWindow):
         self.annexes.refresh()
         self.history.show_standard(self.standard)
         self.choices.show_standard(self.standard)
+        self.overview.show_standard(self.standard)
 
     def _show_counts(self) -> None:
         self.tree.show_counts(comments.count_comments(self.standard), count_active(self.standard))
@@ -755,6 +1047,7 @@ class MainWindow(QMainWindow):
     def _annexes_edited(self) -> None:
         self.setWindowModified(True)
         self.choices.show_standard(self.standard)
+        self.overview.show_standard(self.standard)
 
     def _show_choice(self, node_id, annex: NationalAnnex) -> None:
         self._select_if_present(node_id or self.standard.id)
@@ -805,7 +1098,7 @@ class MainWindow(QMainWindow):
             self,
             "Remove a country",
             f"Remove the annex of {annex.country} with {len(annex.choices)} choices? "
-            "This cannot be undone.",
+            "You can undo it.",
         )
         if answer == QMessageBox.StandardButton.Yes:
             rest = [a for a in self.standard.national_annexes if a is not annex]
@@ -905,6 +1198,7 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._show_counts()
         self.comments.refresh()  # "Make an observation" depends on it
+        self.overview.show_standard(self.standard)
 
     def _follow_up(self, comment: Comment, group: CommentRound) -> None:
         observation = observation_of(self.standard, comment)

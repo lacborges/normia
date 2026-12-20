@@ -13,6 +13,8 @@ lxml==6.2.1
     #   python-docx
 pillow==13.0.0
     # via normia
+platformdirs==4.16.0
+    # via normia
 pydantic==2.14.4
     # via normia
 pydantic-core==2.50.5

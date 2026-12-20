@@ -331,20 +331,32 @@ format. Both need a trial before the exports are designed.
 
 ## 9. User interface
 
+The window has three parts: the tree of the standard, the work on it, and what others say about it.
+
+| Part | Content |
+|---|---|
+| Left | Searchable tree with the number of comments, open observations and changes |
+| Centre | Overview, Edit, Preview, Versions, National choices |
+| Right | For the selected part: Comments, Earlier drafts, Observations, National annexes |
+
 Built:
 
-- searchable tree on the left; the search covers numbers, text, notes, rationale and tags;
-- editor on the right, with the published text and the drafters' information clearly separated;
-- add, move and delete sections and articles, by menu, shortcut or right click;
-- numbering issues in the status bar, each one leading to its paragraph;
-- protection against losing unsaved changes;
-- preview of a paragraph, a clause or the whole document, with formulas, tables and pictures; the comments and
-  the earlier drafts are shown in the same way;
-- pictures can be inserted into a paragraph.
+- **Start page:** import, open, new, and recent documents. Files can be dropped on the window.
+- **Import in one step:** all the Word files of a standard at once. normia recognises drafts and comment tables
+  from their content, orders the drafts by the date they were saved, and finds the draft of each table. The user
+  can correct what it recognised. The 10 pilot files take about 3 seconds.
+- **Overview:** what is left to do, each line leading to the place where it is done; comments by clause and by
+  member body.
+- **Undo and redo** for every change of the document, up to 100 steps, and going back to the paragraphs visited.
+- **Editor:** published text and drafters' information are separated; buttons for indices, fractions, numbered
+  formulas and Greek letters; pictures can be inserted.
+- **Preview** of a paragraph, a clause or the whole document, with formulas, tables and pictures.
+- Light and dark theme, or as the system. The window remembers its size, its columns and the theme.
+- A state is never shown by a colour alone: its name is always written beside it.
+- Protection against losing unsaved changes.
 
-Planned: undo for changes to the structure, recent files, warning when
-the file was changed by someone else, comparison of two versions, filters by tag and state, interface
-languages (English first, then French and others).
+Planned: warning when the file was changed by someone else, keyboard shortcuts for all panels, and other
+languages of the interface (French first).
 
 Principle: advanced functions appear only when they are useful. A user who opens a local file sees no
 committee functions.
@@ -374,7 +386,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | Phase | Content | State |
 |---|---|---|
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
-| 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview and pictures built |
+| 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview, pictures and undo built |
 | 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
@@ -411,3 +423,4 @@ while they are cheap to fix.
 | 2026-12-20 | The corrigendum draft has its own simple layout: place, old text, new text, reason |
 | 2026-12-20 | National annexes are kept in the file of the standard, with export and import for one country |
 | 2026-12-20 | Importing a newer draft keeps the former text as a version with its changes, like a commit in git |
+| 2026-12-20 | Undo keeps earlier states of the whole document, so that it covers every function |

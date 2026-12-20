@@ -9,19 +9,22 @@ from normia.core.markup import inline_html
 from normia.core.models import Picture, Standard
 from normia.core.outline import Entry
 from normia.gui.richtext import RichText
+from normia.gui.theme import colour
 
-COLOUR = {"same": "", "added": "#1b7a34", "removed": "#b3261e"}
-STYLE = {
-    "same": "",
-    "added": f"color:{COLOUR['added']}; text-decoration:underline",
-    "removed": f"color:{COLOUR['removed']}; text-decoration:line-through",
-}
+
+def mark_style(kind: str) -> str:
+    """How words are shown that were "added" or "removed"."""
+    if kind == "same":
+        return ""
+    line = "underline" if kind == "added" else "line-through"
+    return f"color:{colour(kind)}; text-decoration:{line}"
 
 
 def changes_html(old: str, new: str, pictures: dict[str, Picture], widest: int) -> str:
     """The new text with the words that were added and removed."""
     return "".join(
-        f'<span style="{STYLE[kind]}">{inline_html(piece, pictures, widest, COLOUR[kind])}</span>'
+        f'<span style="{mark_style(kind)}">'
+        f"{inline_html(piece, pictures, widest, '' if kind == 'same' else colour(kind))}</span>"
         for kind, piece in differences(old, new)
     )
 
@@ -57,8 +60,8 @@ class VersionsPanel(RichText):
             return inline_html(text, self._standard.pictures, self.widest())
 
         parts = [
-            f'<p>Changes from the draft before: <span style="{STYLE["added"]}">added</span>, '
-            f'<span style="{STYLE["removed"]}">removed</span></p>'
+            f'<p>Changes from the draft before: <span style="{mark_style("added")}">added</span>, '
+            f'<span style="{mark_style("removed")}">removed</span></p>'
         ]
         for position, version in enumerate(found):
             parts.append(f"<h4>{_html(version.title)}<br>{_html(version.quoted)}</h4>")

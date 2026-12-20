@@ -35,6 +35,7 @@ from normia.core.observations import (
 )
 from normia.core.outline import Entry, reference, walk
 from normia.gui.richtext import RichText
+from normia.gui.theme import colour
 from normia.gui.versions import changes_html
 
 ALL, ACTIVE = "All observations", "Open and under discussion"
@@ -278,8 +279,8 @@ class ObservationsPanel(QWidget):
         html = ""
         if is_outdated(observation, article):
             html += (
-                '<p style="color:#b3261e"><b>The text was changed after this proposal was '
-                "written. Please check it.</b></p>"
+                f'<p style="color:{colour("warning")}"><b>The text was changed after this '
+                "proposal was written. Please check it.</b></p>"
             )
         pictures, widest = self._standard.pictures, self.proposal.widest()
         for title, old, new in (
@@ -345,7 +346,7 @@ class ObservationsPanel(QWidget):
         observation = self.current()
         if observation is None:
             return
-        question = "Delete this observation? This cannot be undone."
+        question = "Delete this observation?"
         answer = QMessageBox.question(self, "Delete", question)
         if answer == QMessageBox.StandardButton.Yes:
             rest = [o for o in self._standard.observations if o is not observation]

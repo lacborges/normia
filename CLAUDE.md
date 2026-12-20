@@ -33,16 +33,18 @@ it, but regenerate it with the last command whenever a dependency changes.
 # Layout
 
 ```
-src/normia/core/      models, tree operations, comments, baselines (versions), annexes (national), checks, storage,
+src/normia/core/      models, tree operations, comments, baselines (versions), annexes (national), checks, undo,
+                      overview, settings, storage,
                       markup (text to HTML), formulas, pictures, observations,
                       reports (Word), word_math (LaTeX to Word formulas);
                       later: exports, sync
 src/normia/core/importing/
                       word.py (what Word shows), draft.py (tree), comments.py (comment tables),
-                      metafile.py (WMF and EMF drawings to SVG)
+                      batch.py (several files at once), metafile.py (WMF and EMF drawings to SVG)
 src/normia/gui/       PySide6: main window, tree, editor, comments, versions, observations, national annexes
 tests/                test_core.py, test_import.py, test_baselines.py, test_markup.py,
-                      test_observations.py, test_annexes.py, test_gui.py; word_files.py builds invented files
+                      test_observations.py, test_annexes.py, test_session.py,
+                      test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
 examples/             invented documents only
 references/           local copies of real standards, ignored by git
@@ -87,7 +89,11 @@ references/           local copies of real standards, ignored by git
 7. **Paths.** Use `pathlib.Path`, and `platformdirs` for user configuration and data. Never hardcode
    `/` or `\`. Open text files with an explicit `encoding="utf-8"`.
 8. **Window layout.** Searchable tree on the left; editor and metadata inspector on the right.
-9. **Tests.** Every feature and every bug fix comes with a test.
+9. **Undo.** Every change of the document must reach `MainWindow.setWindowModified(True)`: this is where undo
+   notices it. Never change the document without it.
+10. **Colours and icons** come from `gui/theme.py`, so that the light and the dark theme both work.
+11. **Settings** are for this computer only and never hold content of a document. Tests use their own folder.
+12. **Tests.** Every feature and every bug fix comes with a test.
 
 # Build and release (phase 6)
 
