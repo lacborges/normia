@@ -158,7 +158,7 @@ class ObservationsPanel(QWidget):
             ("Author", self.author), ("Date", self.date),
         )  # fmt: skip
         for position, (label, widget) in enumerate(fields):
-            row, column = divmod(position, 3)
+            row, column = divmod(position, 2)
             grid.addWidget(QLabel(label), row, 2 * column)
             grid.addWidget(widget, row, 2 * column + 1)
             grid.setColumnStretch(2 * column + 1, 1)

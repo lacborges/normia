@@ -666,3 +666,28 @@ def test_themes(window):
     select(window, "2.1(2)")
     window.set_theme("light")
     assert not is_dark()
+
+
+def test_every_column_can_be_made_wide(window):
+    window.resize(1100, 700)
+    for panel in range(window.side.count()):
+        window.side.setCurrentIndex(panel)
+        for page in range(window.centre.count()):
+            window.centre.setCurrentIndex(page)
+            window.splitter.setSizes([560, 270, 270])
+            assert window.splitter.sizes()[0] > 500
+    window.resize(800, 700)
+    assert window.tree.width() >= 220
+    window._usual_widths()
+    assert min(window.splitter.sizes()) >= 200
+
+
+def test_hide_the_right_part(window):
+    select(window, "2.1(2)")
+    window.side_action.trigger()
+    assert not window.side.isVisible()
+    select(window, "1(1)")
+    assert not window.side.isVisible()
+    window.add_observation()  # what is needed comes back
+    assert window.side.isVisible()
+    assert window.side_action.isChecked()

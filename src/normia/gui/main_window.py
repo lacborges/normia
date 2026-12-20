@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTabWidget,
     QToolButton,
+    QWidget,
 )
 
 from normia.core import comments, outline, storage
@@ -72,6 +73,7 @@ from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
 from normia.gui.history import HistoryPanel
 from normia.gui.import_dialog import ImportDialog
+from normia.gui.layout import allow_narrow
 from normia.gui.observations import ObservationsPanel, today
 from normia.gui.overview import OverviewPanel
 from normia.gui.report import ImportReport
@@ -120,6 +122,11 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self.centre)
         splitter.addWidget(self.side)
         splitter.setStretchFactor(1, 1)
+        splitter.setHandleWidth(7)
+        for tabs in (self.centre, self.side):
+            allow_narrow(tabs)
+            tabs.setMinimumWidth(240)
+        self.tree.setMinimumWidth(220)
         splitter.setSizes([360, 540, 500])
         self.splitter = splitter
         self.start = StartPage()
@@ -242,6 +249,12 @@ class MainWindow(QMainWindow):
         edit_menu.addSeparator()
         edit_menu.addActions([self.find_action, self.back_action, self.forward_action])
         view_menu = self.menuBar().addMenu("&View")
+        self.side_action = action("&Comments and follow-up beside the text", self._show_side, "F9")
+        self.side_action.setCheckable(True)
+        self.side_action.setChecked(True)
+        view_menu.addAction(self.side_action)
+        view_menu.addAction(action("&Usual widths of the columns", self._usual_widths))
+        view_menu.addSeparator()
         themes = QActionGroup(self)
         for name, value in (("As the &system", "system"), ("&Light", "light"), ("&Dark", "dark")):
             theme = action(name, lambda v=value: self.set_theme(v))
@@ -351,6 +364,18 @@ class MainWindow(QMainWindow):
         for panel in (self.preview, self.versions):
             if panel.isVisible():
                 panel.refresh()
+
+    def _show_side(self) -> None:
+        self.side.setVisible(self.side_action.isChecked() and bool(self.standard.sections))
+
+    def _open_side(self, panel: QWidget) -> None:
+        self.side_action.setChecked(True)
+        self._show_side()
+        self.side.setCurrentWidget(panel)
+
+    def _usual_widths(self) -> None:
+        width = sum(self.splitter.sizes())
+        self.splitter.setSizes([width * part // 100 for part in (27, 40, 33)])
 
     def _restore_layout(self) -> None:
         if self.settings.geometry:
@@ -481,15 +506,15 @@ class MainWindow(QMainWindow):
             self.centre.setCurrentWidget(self.editor)
         elif task in views:
             self.tree.select(self.standard.id)
-            self.side.setCurrentWidget(self.comments)
+            self._open_side(self.comments)
             self.comments.view.setCurrentText(views[task].value)
             self.centre.setCurrentWidget(self.preview)
         elif task in (Task.OBSERVATIONS, Task.PROPOSALS):
             self.tree.select(self.standard.id)
-            self.side.setCurrentWidget(self.observations)
+            self._open_side(self.observations)
             self.observations.view.setCurrentIndex(1)
         else:
-            self.side.setCurrentWidget(self.annexes)
+            self._open_side(self.annexes)
             self.centre.setCurrentWidget(self.choices)
 
     # --- files ---------------------------------------------------------------------------
@@ -681,7 +706,7 @@ class MainWindow(QMainWindow):
             f"{len(doubtful)} of them changed a lot and should be checked: click one, and compare "
             "the texts in “Earlier drafts”."
         )
-        self.side.setCurrentWidget(self.versions)
+        self._open_side(self.versions)
         self._show_report(found.baseline.title, remarks, text)
 
     def _ask_changes(self) -> Changes | None:
@@ -725,7 +750,7 @@ class MainWindow(QMainWindow):
         shift = find_places(added, self._draft_of(added))
         self.standard.comment_rounds.append(added)
         self.standard.comment_rounds.sort(key=lambda group: group.date)
-        self.side.setCurrentWidget(self.comments)
+        self._open_side(self.comments)
         self.tree.select(self.standard.id)
         self._comments_edited()
         total = len(added.comments)
@@ -924,7 +949,7 @@ class MainWindow(QMainWindow):
         self.down_action.setEnabled(entry is not None and outline.can_move(entry, 1))
 
     def _show_comments(self) -> None:
-        self.side.setVisible(bool(self.standard.sections))
+        self._show_side()
         self._show_counts()
         self._show_changes()
         self.comments.refresh()
@@ -1051,7 +1076,7 @@ class MainWindow(QMainWindow):
 
     def _show_choice(self, node_id, annex: NationalAnnex) -> None:
         self._select_if_present(node_id or self.standard.id)
-        self.side.setCurrentWidget(self.annexes)
+        self._open_side(self.annexes)
         self.annexes.choose(annex)
 
     def add_country(self) -> None:
@@ -1069,7 +1094,7 @@ class MainWindow(QMainWindow):
         for name in ("code", "title", "edition", "introduction"):
             setattr(annex, name, getattr(details, name))
         self._annexes_edited()
-        self.side.setCurrentWidget(self.annexes)
+        self._open_side(self.annexes)
         self.annexes.choose(annex)
 
     def _ask_annex(self, title: str) -> NationalAnnex | None:
@@ -1205,14 +1230,14 @@ class MainWindow(QMainWindow):
         if observation is None:
             observation = from_comment(self.standard, comment, group)
             self._observations_edited()
-        self.side.setCurrentWidget(self.observations)
+        self._open_side(self.observations)
         if observation.targets and self.tree.selected_id() not in observation.targets:
             self._select_if_present(observation.targets[0])
         self.observations.show_observation(observation)
 
     def add_observation(self) -> None:
         if self.standard.sections:
-            self.side.setCurrentWidget(self.observations)
+            self._open_side(self.observations)
             self.observations.add()
 
     def write_report(self, title: str, name: str, write) -> None:

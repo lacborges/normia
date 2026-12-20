@@ -64,7 +64,9 @@ QPushButton[link="true"] { border: none; background: transparent; text-align: le
                            padding: 6px 8px; }
 QPushButton[link="true"]:hover { background: %(hover)s; }
 QLabel[soft="true"] { color: %(soft)s; }
-QSplitter::handle { background: transparent; }
+QSplitter::handle:horizontal { background: transparent; border-left: 1px solid %(line)s;
+                                margin: 0 3px; }
+QSplitter::handle:hover { border-left: 2px solid %(accent)s; }
 QStatusBar { border-top: 1px solid %(line)s; }
 """
 
