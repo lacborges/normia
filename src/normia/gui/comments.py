@@ -21,9 +21,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from normia.core.comments import View, comments_in, place
+from normia.core.baselines import as_standard, node_text
+from normia.core.comments import WHOLE_DOCUMENT, View, comments_in, place
 from normia.core.models import Comment, Decision, Standard
 from normia.core.outline import Entry, reference, walk
+
+EXCERPT = 2000  # characters of the earlier text shown with a comment
 
 COLOURS = {
     Decision.ACCEPTED: "#3a9d4f",
@@ -54,7 +57,9 @@ class CommentsPanel(QWidget):
         super().__init__(parent)
         self._standard = Standard()
         self._entry: Entry | None = None
-        self._references: dict = {}
+        self._references: dict = {}  # node id -> reference in the current text
+        self._earlier: dict = {}  # baseline id -> node id -> entry
+        self._rounds: dict = {}  # comment id -> round
         self._shown: list[Comment] = []
         self._icons = {decision: _dot(colour) for decision, colour in COLOURS.items()}
 
@@ -65,7 +70,7 @@ class CommentsPanel(QWidget):
         self.view.currentTextChanged.connect(lambda _: self._fill())
 
         self.list = QTreeWidget(rootIsDecorated=False, uniformRowHeights=True)
-        self.list.setHeaderLabels(["No.", "Place", "Type", "Decision", "Comment"])
+        self.list.setHeaderLabels(["Round", "No.", "Place", "Type", "Decision", "Comment"])
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.list.currentItemChanged.connect(lambda *_: self._show_details())
@@ -101,9 +106,7 @@ class CommentsPanel(QWidget):
         return self._shown[index] if 0 <= index < len(self._shown) else None
 
     def show_entry(self, standard: Standard, entry: Entry | None) -> None:
-        same_list = (
-            standard is self._standard and self.view.currentText() == View.PLACE_TO_CHECK.value
-        )
+        same_list = standard is self._standard and View(self.view.currentText()) in WHOLE_DOCUMENT
         self._standard = standard
         self._entry = entry
         if same_list and self._shown:
@@ -120,8 +123,13 @@ class CommentsPanel(QWidget):
         position = self.list.indexOfTopLevelItem(self.list.currentItem())
         view = View(self.view.currentText())
         self._references = {e.node.id: reference(e) for e in walk(self._standard)}
+        self._earlier = {
+            baseline.id: {e.node.id: e for e in walk(as_standard(self._standard, baseline))}
+            for baseline in self._standard.baselines
+        }
+        self._rounds = {c.id: g for g in self._standard.comment_rounds for c in g.comments}
         node_id = self._entry.node.id if self._entry else None
-        if node_id is None and view is not View.PLACE_TO_CHECK:
+        if node_id is None and view not in WHOLE_DOCUMENT:
             shown = []
         else:
             shown = comments_in(self._standard, node_id or self._standard.id, view)
@@ -132,6 +140,7 @@ class CommentsPanel(QWidget):
             excerpt = " ".join(comment.text.split())[:120]
             item = QTreeWidgetItem(
                 [
+                    self._rounds[comment.id].date,
                     comment.label,
                     self._place(comment),
                     " ".join(comment.kind.split()),
@@ -139,7 +148,7 @@ class CommentsPanel(QWidget):
                     excerpt,
                 ]
             )
-            item.setIcon(3, self._icons[comment.decision])
+            item.setIcon(4, self._icons[comment.decision])
             self.list.addTopLevelItem(item)
         if shown:
             # After placing a comment the next one takes its position in the list.
@@ -148,7 +157,7 @@ class CommentsPanel(QWidget):
             self.list.setCurrentItem(self.list.topLevelItem(index))
         self.list.blockSignals(False)
         where = "whole document"
-        if view is not View.PLACE_TO_CHECK and self._entry and self._entry.parent:
+        if view not in WHOLE_DOCUMENT and self._entry and self._entry.parent:
             where = reference(self._entry)
         self.heading.setText(f"{len(shown)} comment{'s' if len(shown) != 1 else ''}: {where}")
         self._show_details()
@@ -157,8 +166,17 @@ class CommentsPanel(QWidget):
         names = [
             self._references[t] or "Document" for t in comment.targets if t in self._references
         ]
-        text = ", ".join(names) or "None"
+        text = ", ".join(names)
+        if not names:
+            before = [reference(entry) for entry in self._commented(comment)]
+            text = f"gone, was {', '.join(before)}" if before else "None"
         return text if comment.place_is_certain else f"{text} ?"
+
+    def _commented(self, comment: Comment) -> list[Entry]:
+        """The parts of the earlier draft that the comment is about."""
+        group = self._rounds.get(comment.id)
+        entries = self._earlier.get(group.baseline_id, {}) if group else {}
+        return [entries[target] for target in comment.targets if target in entries]
 
     def _show_details(self) -> None:
         comment = self.current()
@@ -175,6 +193,14 @@ class CommentsPanel(QWidget):
             ("Observations", comment.observations),
             ("Place as written", written),
         ]
+        for earlier in reversed(comment.history):
+            title = f"Earlier decision: {earlier.decision} ({earlier.date[:10]})"
+            parts.append((title, earlier.observations))
+        for entry in self._commented(comment):
+            if entry.parent is not None:
+                text = node_text(entry.node)
+                text = text if len(text) <= EXCERPT else text[:EXCERPT].rstrip() + " …"
+                parts.append((f"Text commented on, {reference(entry)} at that time", text))
         self.details.setHtml(
             "".join(
                 f"<p><b>{title}</b><br>{escape(text).replace(chr(10), '<br>') or '–'}</p>"

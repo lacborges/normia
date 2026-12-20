@@ -24,18 +24,21 @@ uv run normia examples/garden_sheds.json   # run the application
 uv run pytest                              # tests (no display needed)
 uv run ruff format && uv run ruff check    # format and lint
 uv add <package>                           # add a dependency (--dev for tools)
+uv export --no-dev --no-hashes --format requirements-txt -o requirements.txt -q
 ```
 
-Always go through `uv`; never call `pip`.
+Always go through `uv`; never call `pip`. `requirements.txt` is only for testers without `uv`: never edit
+it, but regenerate it with the last command whenever a dependency changes.
 
 # Layout
 
 ```
-src/normia/core/      models, tree operations, comments, checks, storage; later: exports, sync
+src/normia/core/      models, tree operations, comments, baselines (earlier drafts), checks, storage;
+                      later: exports, sync
 src/normia/core/importing/
                       word.py (what Word shows), draft.py (tree), comments.py (comment tables)
-src/normia/gui/       PySide6: main window, tree, editor, comments panel, import report
-tests/                test_core.py, test_import.py, test_gui.py; word_files.py builds invented files
+src/normia/gui/       PySide6: main window, tree, editor, comments, earlier drafts, import report
+tests/                test_core.py, test_import.py, test_baselines.py, test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
 examples/             invented documents only
 references/           local copies of real standards, ignored by git

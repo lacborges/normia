@@ -18,15 +18,29 @@ from pydantic import ValidationError
 from normia.core.models import Standard
 
 KIND = "normia.standard"
-SCHEMA = 2
+SCHEMA = 3
 
 
 def _add_comment_rounds(content: dict) -> dict:
     return {**content, "standard": {**content["standard"], "comment_rounds": []}}
 
 
+def _add_baselines(content: dict) -> dict:
+    rounds = [
+        {
+            **group,
+            "saved": "",
+            "baseline_id": None,
+            "comments": [{**comment, "history": []} for comment in group.get("comments", [])],
+        }
+        for group in content["standard"].get("comment_rounds", [])
+    ]
+    standard = {**content["standard"], "baselines": [], "comment_rounds": rounds}
+    return {**content, "standard": standard}
+
+
 # TRANSLATIONS[n] turns the content of a version n file into version n + 1.
-TRANSLATIONS: dict[int, Callable[[dict], dict]] = {1: _add_comment_rounds}
+TRANSLATIONS: dict[int, Callable[[dict], dict]] = {1: _add_comment_rounds, 2: _add_baselines}
 
 
 class FormatError(Exception):

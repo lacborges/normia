@@ -74,7 +74,9 @@ class Place:
 class PlaceFinder:
     """Finds the nodes meant by the clause and paragraph columns of a comment."""
 
-    def __init__(self, standard: Standard):
+    def __init__(self, standard: Standard, shift: int = 0):
+        """``shift`` is added to the second number of the clauses of the draft: with 1, the
+        comments call "4.2.1" what the draft calls 4.1.1."""
         self.standard = standard
         self.sections: dict[str, list[Section]] = {}
         self.titles: dict[UUID, str] = {}
@@ -83,15 +85,15 @@ class PlaceFinder:
             node = entry.node
             if isinstance(node, Section):
                 self.titles[node.id] = node.title.casefold()
-                self.sections.setdefault(node.number or node.title.casefold(), []).append(node)
+                number = _shifted(node.number, shift)
+                self.sections.setdefault(number or node.title.casefold(), []).append(node)
             elif isinstance(node, Article):
                 self._index_objects(node)
 
     def _index_objects(self, article: Article) -> None:
         for line in f"{article.body}\n{article.notes}".split("\n"):
-            caption = re.match(
-                r"(Table|Figure)\s([A-Z]?\.?\d+(?:\.\d+)*)", line.replace("\u00a0", " ")
-            )
+            line = re.sub(r"^((?:Table|Figure)\s[A-Z\d]+)-(?=\d)", r"\1.", line)  # "Table 4-1"
+            caption = re.match(r"(Table|Figure)\s([A-Z]?\.?\d+(?:\.\d+)*)", line)
             formula = re.search(r"(?:\$\$|\]) \(([^()]+)\)$", line)
             key = None
             if caption:
@@ -190,6 +192,13 @@ class PlaceFinder:
         return Place(_unique(same), len(same) == 1)
 
 
+def _shifted(number: str, shift: int) -> str:
+    parts = number.split(".")
+    if not shift or len(parts) < 2 or not parts[1].isdigit() or parts[0] == "0":
+        return number
+    return ".".join([parts[0], str(int(parts[1]) + shift), *parts[2:]])
+
+
 def _unique(values: Iterable[UUID]) -> tuple[UUID, ...]:
     return tuple(dict.fromkeys(values))
 
@@ -199,6 +208,36 @@ def _unique(values: Iterable[UUID]) -> tuple[UUID, ...]:
 
 def import_comments(path: Path, standard: Standard) -> CommentRound:
     """Read the table and find the places in the standard, which is not changed."""
+    found = read_comments(path)
+    find_places(found, standard)
+    return found
+
+
+def find_places(group: CommentRound, standard: Standard) -> int:
+    """Attach the comments to the standard. Returns the shift of the clause numbers.
+
+    Some drafts number their subclauses 4.0, 4.1 while the comments say 4.1, 4.2. Both ways
+    are tried, and the one that explains clearly more comments is taken.
+    """
+    shifts = [0]
+    if any(re.fullmatch(r"[1-9]\d*\.0", n) for n in PlaceFinder(standard).sections):
+        shifts.append(1)
+    best: tuple[int, int, list[Place]] | None = None
+    for shift in shifts:
+        finder = PlaceFinder(standard, shift)
+        places = [finder.find(c.clause, c.paragraph) for c in group.comments]
+        exact = sum(place.is_certain for place in places)
+        if best is None or exact > best[0] * 1.2:
+            best = (exact, shift, places)
+    _, shift, places = best
+    for comment, found in zip(group.comments, places, strict=True):
+        comment.targets = list(found.targets)
+        comment.place_is_certain = found.is_certain
+    return shift
+
+
+def read_comments(path: Path) -> CommentRound:
+    """Read the table only. The places still have to be found."""
     word = read_word(path, Changes.ACCEPTED)
     rows = [
         row
@@ -213,7 +252,6 @@ def import_comments(path: Path, standard: Standard) -> CommentRound:
             f"No comments were found. The file needs a table with the {COLUMNS} columns of the "
             "CEN and ISO comment template."
         )
-    finder = PlaceFinder(standard)
     title, date = path.stem, ""
     for section in open_word(path).sections:
         cells = [c.text for table in section.header.tables for row in table.rows for c in row.cells]
@@ -221,17 +259,17 @@ def import_comments(path: Path, standard: Standard) -> CommentRound:
         if found:
             date = found[0]
             break
-    return CommentRound(title=title, date=date, comments=[_comment(row, finder) for row in rows])
+    comments = [_comment(row) for row in rows]
+    return CommentRound(title=title, date=date, saved=word.saved, comments=comments)
 
 
 def _is_heading(row: list[str]) -> bool:
     return "comment" in row[5].casefold() and "change" in row[6].casefold() and len(row[5]) < 30
 
 
-def _comment(row: list[str], finder: PlaceFinder) -> Comment:
+def _comment(row: list[str]) -> Comment:
     raw, line, clause, paragraph, kind, text, proposal, observations = (c.strip() for c in row)
     label = _label(raw)
-    place = finder.find(clause, paragraph)
     member = re.match(r"[A-Z]{2,}", label)
     return Comment(
         label=label,
@@ -244,8 +282,6 @@ def _comment(row: list[str], finder: PlaceFinder) -> Comment:
         observations=observations,
         member=member[0] if member else "",
         decision=read_decision(observations),
-        targets=list(place.targets),
-        place_is_certain=place.is_certain,
     )
 
 

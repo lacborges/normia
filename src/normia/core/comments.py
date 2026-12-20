@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
+from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-from normia.core.models import Comment, Decision, Node, Section, Standard
+from normia.core.baselines import as_standard, node_text
+from normia.core.models import (
+    Baseline,
+    Comment,
+    CommentRound,
+    Decision,
+    EarlierDecision,
+    Node,
+    Section,
+    Standard,
+)
 from normia.core.outline import find, walk
 
 
@@ -18,6 +30,10 @@ class View(StrEnum):
     OPEN = "Open"
     DECISION_TO_CHECK = "Decision to check"
     PLACE_TO_CHECK = "Place to check (whole document)"
+    TEXT_GONE = "On text that is gone (whole document)"
+
+
+WHOLE_DOCUMENT = (View.PLACE_TO_CHECK, View.TEXT_GONE)
 
 
 _DECISIONS = {
@@ -50,6 +66,9 @@ def comments_in(standard: Standard, node_id: UUID, view: View = View.ALL) -> lis
     comments = all_comments(standard)
     if view is View.PLACE_TO_CHECK:
         return [c for c in comments if not c.place_is_certain]
+    if view is View.TEXT_GONE:
+        existing = {entry.node.id for entry in walk(standard)}
+        return [c for c in comments if c.targets and not existing.intersection(c.targets)]
     if view in _DECISIONS:
         comments = [c for c in comments if c.decision is _DECISIONS[view]]
     if node_id == standard.id:
@@ -79,10 +98,119 @@ def place(comment: Comment, node_id: UUID) -> None:
 
 
 def release_lost_places(standard: Standard) -> None:
-    """After a deletion, comments on the deleted text have to be placed again."""
+    """After a deletion, comments on the deleted text have to be placed again.
+
+    Comments on an earlier draft keep their place: the text still exists there.
+    """
     existing = {entry.node.id for entry in walk(standard)}
-    for comment in all_comments(standard):
+    current = [group for group in standard.comment_rounds if group.baseline_id is None]
+    for comment in [comment for group in current for comment in group.comments]:
         kept = [target for target in comment.targets if target in existing]
         if kept != comment.targets:
             comment.targets = kept
             comment.place_is_certain = False
+
+
+def round_of(standard: Standard, comment: Comment) -> CommentRound | None:
+    for group in standard.comment_rounds:
+        if any(other is comment for other in group.comments):
+            return group
+    return None
+
+
+# --- which draft a table is about --------------------------------------------------------
+
+_QUOTE = re.compile(r"[“„\"‘]([^”“\"„’]{12,200})[”“\"’]")
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).casefold()
+
+
+def suggest_draft(standard: Standard, group: CommentRound) -> list[tuple[Baseline | None, int]]:
+    """The drafts with the number of passages quoted by the comments, the best one first.
+
+    None stands for the current text, which wins when the numbers are equal.
+    """
+    quotes = {_letters(q) for c in group.comments for q in _QUOTE.findall(c.text)}
+    quotes = {quote for quote in quotes if len(quote) >= 12}
+    result = []
+    for baseline in [None, *reversed(standard.baselines)]:
+        entries = walk(as_standard(standard, baseline))
+        text = "\n".join(_letters(node_text(entry.node)) for entry in entries)
+        result.append((baseline, sum(quote in text for quote in quotes)))
+    return sorted(result, key=lambda found: -found[1])
+
+
+# --- successive copies of a table --------------------------------------------------------
+
+
+@dataclass
+class Update:
+    """What another copy of a known table changed."""
+
+    group: CommentRound
+    is_older: bool
+    changed: list[Comment]
+    added: list[Comment]
+
+
+def _key(comment: Comment) -> str:
+    return _letters(comment.text) or _letters(comment.label)
+
+
+def find_same_round(standard: Standard, copy: CommentRound) -> CommentRound | None:
+    """The round that holds most of the comments of this table, if there is one."""
+    wanted = {_key(comment) for comment in copy.comments}
+    for group in standard.comment_rounds:
+        known = {_key(comment) for comment in group.comments}
+        if len(wanted & known) >= 0.6 * max(len(wanted), len(known)):
+            return group
+    return None
+
+
+def update_round(group: CommentRound, copy: CommentRound) -> Update:
+    """Merge another copy of the same table. Earlier decisions go to the history.
+
+    ``copy.comments`` that are new are added without a place.
+    """
+    is_older = bool(copy.saved and group.saved and copy.saved < group.saved)
+    known = {(comment.label, _key(comment)): comment for comment in group.comments}
+    by_text = {_key(comment): comment for comment in reversed(group.comments)}
+    by_label = {comment.label: comment for comment in group.comments if comment.label}
+    update = Update(group, is_older, [], [])
+    met: set[UUID] = set()
+    for other in copy.comments:
+        mine = known.get((other.label, _key(other))) or by_text.get(_key(other))
+        mine = mine or by_label.get(other.label)
+        if mine is None or mine.id in met:
+            update.added.append(other)
+            continue
+        met.add(mine.id)
+        if _same_decision(mine, other) or any(_same_decision(h, other) for h in mine.history):
+            continue
+        update.changed.append(mine)
+        if is_older:
+            record = _record(other, copy)
+            mine.history = sorted([*mine.history, record], key=lambda h: h.date)
+        else:
+            mine.history = [*mine.history, _record(mine, group)]
+            mine.decision = other.decision
+            mine.observations = other.observations
+    group.comments.extend(update.added)
+    if not is_older:
+        group.title, group.date, group.saved = copy.title, copy.date, copy.saved
+    return update
+
+
+def _same_decision(first: Comment | EarlierDecision, second: Comment) -> bool:
+    return " ".join(first.observations.split()) == " ".join(second.observations.split())
+
+
+def _record(comment: Comment, group: CommentRound) -> EarlierDecision:
+    return EarlierDecision(
+        decision=comment.decision,
+        observations=comment.observations,
+        source=group.title,
+        date=group.saved,
+    )

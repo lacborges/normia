@@ -57,6 +57,7 @@ Block = Paragraph | Table
 class WordFile:
     blocks: list[Block]
     tracked_changes: int
+    saved: str = ""  # when the file was last saved, e.g. "2021-03-09 15:35"
     footnotes: int = 0
     unknown_symbols: set[str] = field(default_factory=set)
 
@@ -463,9 +464,11 @@ def read_word(path: Path, changes: Changes = Changes.ACCEPTED) -> WordFile:
     document = open_word(path)
     reader = _Reader(document, changes)
     body = document.element.body
+    saved = document.core_properties.modified
     return WordFile(
         blocks=reader.blocks(),
         tracked_changes=count_changes(document),
+        saved=saved.strftime("%Y-%m-%d %H:%M") if saved else "",
         footnotes=sum(1 for _ in body.iter(W + "footnoteReference", W + "endnoteReference")),
         unknown_symbols=reader.unknown,
     )

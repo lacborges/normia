@@ -15,7 +15,17 @@ Install [uv](https://docs.astral.sh/uv/), then:
 uv run normia examples/garden_sheds.json
 ```
 
-To import your own files: **File > Import > Draft from Word**, then **Comment table from Word**.
+Without uv, with Python 3.12 or later, from this folder:
+
+```
+python3 -m venv .venv-test
+source .venv-test/bin/activate          # Windows: .venv-test\Scripts\activate
+pip install -r requirements.txt
+normia examples/garden_sheds.json
+```
+
+To import your own files, use **File > Import**: first the most recent draft, then earlier drafts if you have
+them, then the comment tables.
 
 ## Contribute
 

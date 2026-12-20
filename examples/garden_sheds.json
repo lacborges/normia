@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 2,
+  "schema": 3,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -123,11 +123,73 @@
         ]
       }
     ],
+    "baselines": [
+      {
+        "id": "a263c7a1-7a90-481f-9bfa-8d755fa202f4",
+        "title": "First draft",
+        "date": "2026-06-01",
+        "sections": [
+          {
+            "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
+            "number": "1",
+            "title": "Scope",
+            "articles": [
+              {
+                "id": "e8c3b2a9-3377-4c13-971c-bdb7c2b62264",
+                "number": "1",
+                "title": "",
+                "body": "This document applies to garden sheds with a floor area up to $10\\ \\mathrm{m^2}$.",
+                "notes": "",
+                "rationale": "",
+                "tags": []
+              }
+            ],
+            "sections": []
+          },
+          {
+            "id": "1c7a848d-727c-4b60-99f2-a83a854357a9",
+            "number": "2",
+            "title": "Actions",
+            "articles": [],
+            "sections": [
+              {
+                "id": "8a4526f1-7c45-4d66-826d-820fdbe1c4a4",
+                "number": "2.1",
+                "title": "Snow",
+                "articles": [
+                  {
+                    "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
+                    "number": "1",
+                    "title": "",
+                    "body": "Roofs shall be verified for the snow load $s = 0.8\\, s_k$.",
+                    "notes": "",
+                    "rationale": "",
+                    "tags": []
+                  },
+                  {
+                    "id": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+                    "number": "2",
+                    "title": "",
+                    "body": "The roof slope may be at least $3°$.",
+                    "notes": "",
+                    "rationale": "",
+                    "tags": []
+                  }
+                ],
+                "sections": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
     "comment_rounds": [
       {
         "id": "6fc81098-9341-4e84-b27d-82a4a6e89cfc",
         "title": "Invented enquiry",
         "date": "2026-12-20",
+        "saved": "",
+        "baseline_id": null,
         "comments": [
           {
             "id": "3e3f1894-28df-427f-b577-7ab4992229ab",
@@ -144,7 +206,15 @@
             "targets": [
               "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6"
             ],
-            "place_is_certain": true
+            "place_is_certain": true,
+            "history": [
+              {
+                "decision": "open",
+                "observations": "(4)",
+                "source": "First copy",
+                "date": "2026-12-01"
+              }
+            ]
           },
           {
             "id": "62ea248a-63e5-46be-adb1-45a7698c87f3",
@@ -161,7 +231,8 @@
             "targets": [
               "8a4526f1-7c45-4d66-826d-820fdbe1c4a4"
             ],
-            "place_is_certain": false
+            "place_is_certain": false,
+            "history": []
           }
         ]
       }

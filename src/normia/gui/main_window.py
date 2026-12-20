@@ -10,23 +10,32 @@ from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
+    QInputDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
     QSplitter,
+    QTabWidget,
     QToolButton,
 )
 
 from normia.core import comments, outline, storage
+from normia.core.baselines import (
+    Comparison,
+    add_earlier_draft,
+    as_standard,
+    baseline_of,
+)
 from normia.core.checks import check_numbering
-from normia.core.importing.comments import import_comments
-from normia.core.importing.draft import Remark, import_draft
+from normia.core.importing.comments import find_places, read_comments
+from normia.core.importing.draft import ImportedDraft, Remark, import_draft
 from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
-from normia.core.models import Article, Decision, Section, Standard
+from normia.core.models import Article, CommentRound, Decision, Section, Standard
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
 from normia.gui.report import ImportReport
 from normia.gui.tree import StandardTree
+from normia.gui.versions import VersionsPanel
 
 FILE_FILTER = "normia documents (*.json)"
 WORD_FILTER = "Word documents (*.docx)"
@@ -42,10 +51,14 @@ class MainWindow(QMainWindow):
         self.tree = StandardTree()
         self.editor = Editor()
         self.comments = CommentsPanel()
+        self.versions = VersionsPanel()
+        self.side = QTabWidget()
+        self.side.addTab(self.comments, "Comments")
+        self.side.addTab(self.versions, "Earlier drafts")
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
         splitter.addWidget(self.editor)
-        splitter.addWidget(self.comments)
+        splitter.addWidget(self.side)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([380, 560, 460])
         self.setCentralWidget(splitter)
@@ -65,7 +78,8 @@ class MainWindow(QMainWindow):
         self.tree.selected.connect(self._node_selected)
         self.editor.edited.connect(self._node_edited)
         self.comments.edited.connect(self._comments_edited)
-        self.comments.node_requested.connect(self.tree.select)
+        self.comments.node_requested.connect(self._select_if_present)
+        self.versions.edited.connect(self._comments_edited)
         self._show_document(Standard(), None)
 
     def _create_actions(self) -> None:
@@ -82,6 +96,7 @@ class MainWindow(QMainWindow):
         self.save_action = action("&Save", self.save_document, keys.Save)
         self.save_as_action = action("Save &as…", self.save_document_as, "Ctrl+Shift+S")
         self.import_draft_action = action("&Draft from Word…", self.import_draft)
+        self.import_earlier_action = action("&Earlier draft from Word…", self.import_earlier)
         self.import_comments_action = action("&Comment table from Word…", self.import_comments)
         self.quit_action = action("&Quit", self.close, "Ctrl+Q")
         self.add_article_action = action("Add &article", self.add_article, "Ctrl+Return")
@@ -98,7 +113,9 @@ class MainWindow(QMainWindow):
         file_menu.addActions([self.save_action, self.save_as_action])
         file_menu.addSeparator()
         import_menu = file_menu.addMenu("&Import")
-        import_menu.addActions([self.import_draft_action, self.import_comments_action])
+        import_menu.addActions(
+            [self.import_draft_action, self.import_earlier_action, self.import_comments_action]
+        )
         file_menu.addSeparator()
         file_menu.addAction(self.quit_action)
         structure = [self.add_article_action, self.add_section_action, self.add_subsection_action]
@@ -206,20 +223,73 @@ class MainWindow(QMainWindow):
             self.import_draft_from(Path(name))
 
     def import_draft_from(self, path: Path) -> None:
+        result = self._read_draft(path)
+        if result is None:
+            return
+        self._show_document(result.standard, None)
+        self.setWindowModified(True)
+        self._show_report(path.name, result.remarks)
+
+    def _read_draft(self, path: Path) -> ImportedDraft | None:
         try:
             changes = Changes.ACCEPTED
             if count_changes(open_word(path)):
                 changes = self._ask_changes()
                 if changes is None:
-                    return
+                    return None
             with self._busy():
-                result = import_draft(path, changes)
+                return import_draft(path, changes)
         except (OSError, ImportFailed) as error:
             QMessageBox.critical(self, "Cannot import the draft", f"{path}\n\n{error}")
+            return None
+
+    def import_earlier(self) -> None:
+        if not self.standard.sections:
+            QMessageBox.information(
+                self, "Import an earlier draft", "First open or import the most recent draft."
+            )
             return
-        self._show_document(result.standard, None)
-        self.setWindowModified(True)
-        self._show_report(path.name, result.remarks)
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Import an earlier draft", self._folder(), WORD_FILTER
+        )
+        if name:
+            self.import_earlier_from(Path(name))
+
+    def import_earlier_from(self, path: Path) -> None:
+        result = self._read_draft(path)
+        if result is None:
+            return
+        if not result.standard.sections:
+            QMessageBox.critical(self, "Cannot import the draft", f"No headings found in {path}")
+            return
+        title, confirmed = QInputDialog.getText(
+            self, "Earlier draft", "Name of this draft:", text=path.stem
+        )
+        if not confirmed:
+            return
+        title = title.strip() or path.stem
+        if any(existing.title == title for existing in self.standard.baselines):
+            QMessageBox.information(self, "Earlier draft", f"{title} is already here.")
+            return
+        with self._busy():
+            found = add_earlier_draft(self.standard, result.standard, title, result.saved)
+        self._comments_edited()
+        self._show_comparison(found)
+
+    def _show_comparison(self, found: Comparison) -> None:
+        doubtful = [match for match in found.matches if not match.is_certain]
+        remarks = [
+            Remark(m.node_id, f"{m.old} was recognised in {m.new} ({m.similarity:.0%} alike)")
+            for m in sorted(doubtful, key=lambda m: m.similarity)
+        ]
+        remarks += [Remark(None, f"{old} was not found later") for old in found.without_match]
+        text = (
+            f"{len(found.matches)} paragraphs of this draft were recognised in later texts. "
+            f"{len(doubtful)} of them changed a lot and should be checked: click one, and compare "
+            "the texts in “Earlier drafts”."
+        )
+        self.side.setCurrentWidget(self.versions)
+        self._show_report(found.baseline.title, remarks, text)
 
     def _ask_changes(self) -> Changes | None:
         box = QMessageBox(self)
@@ -249,33 +319,82 @@ class MainWindow(QMainWindow):
     def import_comments_from(self, path: Path) -> None:
         try:
             with self._busy():
-                added = import_comments(path, self.standard)
+                added = read_comments(path)
         except (OSError, ImportFailed) as error:
             QMessageBox.critical(self, "Cannot import the comments", f"{path}\n\n{error}")
             return
-        if any(existing.title == added.title for existing in self.standard.comment_rounds):
-            answer = QMessageBox.question(
-                self, "Import comments", f"{added.title} is already here. Add it a second time?"
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        same = comments.find_same_round(self.standard, added)
+        if same is not None:
+            self._update_round(same, added)
+            return
+        if not self._choose_draft(added):
+            return
+        shift = find_places(added, self._draft_of(added))
         self.standard.comment_rounds.append(added)
+        self.standard.comment_rounds.sort(key=lambda group: group.date)
+        self.side.setCurrentWidget(self.comments)
         self.tree.select(self.standard.id)
         self._comments_edited()
         total = len(added.comments)
         exact = sum(comment.place_is_certain for comment in added.comments)
         unclear = sum(c.decision is Decision.TO_CHECK for c in added.comments)
+        note = ""
+        if shift:
+            note = (
+                "\n\nThe comments use clause numbers one higher than this draft (4.2 for 4.1). "
+                "This was taken into account."
+            )
         QMessageBox.information(
             self,
             "Comments imported",
             f"{total} comments were imported.\n\n"
             f"Placed exactly: {exact}\n"
             f"Place to check: {total - exact}\n"
-            f"Decision to check: {unclear}",
+            f"Decision to check: {unclear}{note}",
         )
 
-    def _show_report(self, name: str, remarks: list[Remark]) -> None:
-        self.report = ImportReport(name, remarks, self)
+    def _draft_of(self, group: CommentRound) -> Standard:
+        return as_standard(self.standard, baseline_of(self.standard, group))
+
+    def _choose_draft(self, added: CommentRound) -> bool:
+        """Ask which draft the comments are about. The best one is proposed."""
+        if not self.standard.baselines:
+            return True
+        found = comments.suggest_draft(self.standard, added)
+        names = [
+            f"{baseline.title if baseline else 'Current text'}  ({count} quoted passages found)"
+            for baseline, count in found
+        ]
+        name, confirmed = QInputDialog.getItem(
+            self, "Import comments", "Which draft are these comments about?", names, 0, False
+        )
+        if confirmed:
+            baseline = found[names.index(name)][0]
+            added.baseline_id = baseline.id if baseline else None
+        return confirmed
+
+    def _update_round(self, same: CommentRound, copy: CommentRound) -> None:
+        title = same.title
+        update = comments.update_round(same, copy)
+        if update.added:
+            extra = CommentRound(baseline_id=same.baseline_id, comments=update.added)
+            find_places(extra, self._draft_of(same))
+        self._comments_edited()
+        kept = "The earlier decisions are kept in the history."
+        if update.is_older:
+            kept = "This copy is older, so its decisions were added to the history only."
+        QMessageBox.information(
+            self,
+            "Comments updated",
+            f"This is another copy of “{title}”.\n\n"
+            f"Different decisions or observations: {len(update.changed)}\n"
+            f"New comments: {len(update.added)}\n\n{kept}",
+        )
+
+    def _show_report(self, name: str, remarks: list[Remark], text: str = "") -> None:
+        if self.report is not None:
+            self.report.close()
+        self.report = ImportReport(name, remarks, self, text)
         self.report.node_requested.connect(self._select_if_present)
         self.report.show()
 
@@ -370,6 +489,7 @@ class MainWindow(QMainWindow):
         if not same:  # reloading the form would lose the cursor and its undo history
             self.editor.show_entry(entry)
         self.comments.show_entry(self.standard, entry)
+        self.versions.show_entry(self.standard, entry)
         section = self._current_section()
         self.add_article_action.setEnabled(section is not None)
         self.add_subsection_action.setEnabled(section is not None)
@@ -378,7 +498,7 @@ class MainWindow(QMainWindow):
         self.down_action.setEnabled(entry is not None and outline.can_move(entry, 1))
 
     def _show_comments(self) -> None:
-        self.comments.setVisible(bool(self.standard.comment_rounds))
+        self.side.setVisible(bool(self.standard.comment_rounds or self.standard.baselines))
         self.tree.show_counts(comments.count_comments(self.standard))
         self.comments.refresh()
 
@@ -395,6 +515,8 @@ class MainWindow(QMainWindow):
     def check(self) -> None:
         """List the numbering issues in the status bar; choosing one goes to it."""
         self._check_timer.stop()
+        if self.versions.isVisible():
+            self.versions.refresh()
         issues = check_numbering(self.standard)
         menu = self.issues_button.menu()
         menu.clear()

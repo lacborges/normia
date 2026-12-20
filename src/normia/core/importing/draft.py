@@ -38,6 +38,7 @@ class ImportedDraft:
     standard: Standard
     remarks: list[Remark] = field(default_factory=list)
     tracked_changes: int = 0
+    saved: str = ""  # when the file was last saved
 
 
 def import_draft(path: Path, changes: Changes = Changes.ACCEPTED) -> ImportedDraft:
@@ -50,6 +51,7 @@ def import_draft(path: Path, changes: Changes = Changes.ACCEPTED) -> ImportedDra
             builder.table(block)
     result = builder.finish()
     result.tracked_changes = word.tracked_changes
+    result.saved = word.saved
     if not result.standard.title:
         result.standard.title = path.stem
     if word.footnotes:
@@ -82,7 +84,7 @@ class _Builder:
         if style.startswith("toc") or style == "zzcontents":
             self.contents += bool(block.text)
             return
-        if block.heading is not None:
+        if block.heading is not None and self._is_title(block):
             self._heading(block)
             return
         if self.section is None:
@@ -93,6 +95,11 @@ class _Builder:
             self._text(block)
         if block.pictures:
             self._picture(block)
+
+    def _is_title(self, block: Paragraph) -> bool:
+        """Some formulas have a heading style by mistake: "[N/mm²] (A.1)"."""
+        has_number = bool(block.number or _NUMBER.match(block.text))
+        return has_number or not block.text or bool(re.search(r"[^\W\d_]{3}", block.text))
 
     def _heading(self, block: Paragraph) -> None:
         number, title = block.number.rstrip("."), block.text

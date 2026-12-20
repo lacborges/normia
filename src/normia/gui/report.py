@@ -13,12 +13,13 @@ class ImportReport(QDialog):
 
     node_requested = Signal(object)  # UUID
 
-    def __init__(self, name: str, remarks: list[Remark], parent=None):
+    def __init__(self, name: str, remarks: list[Remark], parent=None, text: str = ""):
         super().__init__(parent)
         self.setWindowTitle(f"Import of {name}")
         self.resize(560, 420)
         explanation = QLabel(
-            "Click a point to go to its paragraph. These paragraphs have the tag "
+            text
+            or "Click a point to go to its paragraph. These paragraphs have the tag "
             f"“{CHECK_TAG}”: search for it to find them later, and remove it when settled."
             if remarks
             else "Everything was imported."

@@ -1,6 +1,7 @@
 import pytest
-from PySide6.QtWidgets import QMessageBox
-from word_files import make_comments, make_draft
+from PySide6.QtCore import QUrl
+from PySide6.QtWidgets import QInputDialog, QMessageBox
+from word_files import ROWS, make_comments, make_draft
 
 from normia.core import outline, storage
 from normia.core.comments import View
@@ -200,7 +201,7 @@ def test_correct_a_decision(imported):
     panel.decision.setCurrentIndex(panel.decision.findData(Decision.OPEN))
     panel.decision.activated.emit(0)
     assert panel._shown[0].decision is Decision.OPEN
-    assert panel.list.topLevelItem(0).text(3) == "open"
+    assert panel.list.topLevelItem(0).text(4) == "open"
 
 
 def test_comments_are_saved(imported, tmp_path):
@@ -218,3 +219,56 @@ def test_failed_import_keeps_the_document(window, monkeypatch, tmp_path):
     window.import_comments_from(tmp_path / "bad.docx")
     assert len(shown) == 2
     assert window.standard.code == "XX 1000-1"
+
+
+@pytest.fixture
+def with_earlier(imported, tmp_path, monkeypatch):
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("First draft", True))
+    # Choose the earlier draft, whichever position it has.
+    monkeypatch.setattr(
+        QInputDialog,
+        "getItem",
+        lambda *a: (next(name for name in a[3] if name.startswith("First draft")), True),
+    )
+    monkeypatch.setattr(MainWindow, "_ask_changes", lambda _: Changes.ORIGINAL)
+    imported.import_earlier_from(tmp_path / "draft.docx")
+    return imported
+
+
+def test_earlier_draft_shows_the_changes(with_earlier):
+    window = with_earlier
+    assert window.side.currentWidget() is window.versions
+    select(window, "2.1(2)")
+    text = window.versions.toPlainText()
+    assert "First draft" in text
+    assert "mayshall" in text  # removed and added
+    select(window, "2.1(1)")
+    assert "No change" in window.versions.toPlainText()
+
+
+def test_separate_from_the_earlier_draft(with_earlier):
+    select(with_earlier, "2.1(2)")
+    with_earlier.versions.anchorClicked.emit(QUrl("separate:1"))
+    assert "not found in an earlier draft" in with_earlier.versions.toPlainText()
+
+
+def test_comments_on_the_earlier_draft(with_earlier, tmp_path):
+    rows = [("XD-001", "", "2.1", "(2)", "te", "A new remark.", "", "(1)")]
+    make_comments(tmp_path / "old.docx", rows)
+    with_earlier.import_comments_from(tmp_path / "old.docx")
+    assert with_earlier.side.currentWidget() is with_earlier.comments
+    select(with_earlier, "2.1(2)")
+    assert "XD-001" in labels(with_earlier)
+    panel = with_earlier.comments
+    panel.list.setCurrentItem(panel.list.topLevelItem(labels(with_earlier).index("XD-001")))
+    assert "The slope may exceed" in panel.details.toPlainText()
+
+
+def test_another_copy_of_the_table_updates_the_decisions(imported, tmp_path):
+    changed = [(*row[:7], "(4)") if row[0] == "XB-003" else row for row in ROWS]
+    make_comments(tmp_path / "copy.docx", changed)
+    imported.import_comments_from(tmp_path / "copy.docx")
+    assert len(imported.standard.comment_rounds) == 1
+    select(imported, "2.1(2)")
+    assert imported.comments.current().decision is Decision.OPEN
+    assert "Earlier decision: partly accepted" in imported.comments.details.toPlainText()

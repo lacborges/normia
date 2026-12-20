@@ -58,6 +58,15 @@ class Decision(StrEnum):
     TO_CHECK = "to check"  # the table does not say it clearly
 
 
+class EarlierDecision(_Model):
+    """What a previous copy of the comment table said."""
+
+    decision: Decision = Decision.TO_CHECK
+    observations: str = ""
+    source: str = ""  # title of that copy
+    date: str = ""
+
+
 class Comment(_Model):
     """One row of a committee comment table.
 
@@ -79,6 +88,7 @@ class Comment(_Model):
     decision: Decision = Decision.TO_CHECK
     targets: list[UUID] = Field(default_factory=list)  # empty: still to be placed
     place_is_certain: bool = False
+    history: list[EarlierDecision] = Field(default_factory=list)  # oldest first
 
 
 class CommentRound(_Model):
@@ -86,8 +96,22 @@ class CommentRound(_Model):
 
     id: UUID = Field(default_factory=uuid4)
     title: str = ""
-    date: str = ""
+    date: str = ""  # as written in the table
+    saved: str = ""  # when the latest imported copy was last saved, orders the copies
+    baseline_id: UUID | None = None  # the earlier draft commented on, None for the current text
     comments: list[Comment] = Field(default_factory=list)
+
+
+class Baseline(_Model):
+    """An earlier draft, kept as it was.
+
+    A section or article that still exists has the same id here and in the current text.
+    """
+
+    id: UUID = Field(default_factory=uuid4)
+    title: str = ""
+    date: str = ""
+    sections: list[Section] = Field(default_factory=list)
 
 
 class Standard(_Model):
@@ -99,19 +123,21 @@ class Standard(_Model):
     edition: str = ""  # "2023", "prEN 2021-09"
     language: str = "en"
     sections: list[Section] = Field(default_factory=list)
+    baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Standard:
-        seen = {self.id}
-        stack = list(self.sections)
-        while stack:
-            section = stack.pop()
-            stack.extend(section.sections)
-            for node in (section, *section.articles):
-                if node.id in seen:
-                    raise ValueError(f"id {node.id} is used more than once")
-                seen.add(node.id)
+        for sections in (self.sections, *(baseline.sections for baseline in self.baselines)):
+            seen = {self.id}
+            stack = list(sections)
+            while stack:
+                section = stack.pop()
+                stack.extend(section.sections)
+                for node in (section, *section.articles):
+                    if node.id in seen:
+                        raise ValueError(f"id {node.id} is used more than once")
+                    seen.add(node.id)
         return self
 
 

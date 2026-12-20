@@ -38,15 +38,16 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 2)
+### 3.1 Built (file format version 3)
 
 ```
-Standard   id, code, title, edition, language, sections, comment_rounds
+Standard   id, code, title, edition, language, sections, baselines, comment_rounds
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
-└ CommentRound  id, title, date, comments
+├ Baseline  id, title, date, sections (an earlier draft, kept as it was)
+└ CommentRound  id, title, date, saved, baseline_id, comments
   └ Comment  the row as written: label, line, clause, paragraph, kind, text, proposal, observations
-             as understood: member, decision, targets, place_is_certain
+             as understood: member, decision, targets, place_is_certain, history
 ```
 
 - An **Article** is one numbered paragraph, such as 8.2.1(3).
@@ -65,8 +66,7 @@ Standard   id, code, title, edition, language, sections, comment_rounds
 | National choice | Marks a paragraph open to national choice, with the recommended value | 1 |
 | Figure, table, formula | Numbered objects with their own identity, attached to an article | 1 |
 | Cross-reference | Link to a node of the same or another standard; survives renumbering | 1 |
-| Baseline | Frozen, named state of a standard, such as the draft sent to enquiry | 2 |
-| Comment history | Earlier decisions, next step and progress of a comment (section 5) | 3 |
+| Comment progress | Next step and progress of the work on a comment (section 5) | 3 |
 | Observation | Remark, caveat, need or error found after drafting (section 6) | 3 |
 | Proposal | Suggested change to an article, with its reason and decision (section 7) | 4 |
 
@@ -111,8 +111,22 @@ Known difficulties:
 - Checked on the five pilot drafts, before and with their changes: no text is lost.
 
 Not built yet: pictures (marked in the text as not imported), formulas stored as pictures, footnotes
-(counted in the report), comparison with the source page, and matching with a previous version. A note in
+(counted in the report) and comparison with the source page. A note in
 the middle of a list is moved to the notes of its paragraph, so its exact position is lost.
+
+### 4.2 Built: earlier drafts
+
+- The current text is imported first, then any number of earlier drafts. Each one is kept as a baseline and
+  ordered by the date on which the Word file was last saved.
+- A paragraph or clause that is recognised in a later text gets the same `id` there. The comparison uses the
+  words, then the number and the title of the clause. Matches below 75 % similarity are listed for checking.
+- "Earlier drafts" shows the selected paragraph in each draft with the words added and removed. A wrong match
+  is undone with "Not the same paragraph". Joining two paragraphs by hand is not built yet.
+- Pilot: 74 of 79 paragraphs of version 16 and 45 of 55 of version 10 were recognised. The others were
+  removed or rewritten.
+
+Not built yet: replacing the current text by a newer draft, which needs the same comparison and has to carry
+over the rationale and the tags.
 
 ## 5. Importing committee comments
 
@@ -191,11 +205,15 @@ test the comparison of drafts.
   paragraph and confirms. Decisions can be corrected in the same panel.
 - Enquiry round of the pilot: 181 comments, 156 placed exactly, 25 places and 12 decisions to check.
 
-Not built yet: the history of successive copies of a table, the suggestion of the right draft, following
-"see" references, and tables in PDF files.
+- The draft is suggested from the passages quoted in the comments. Comments on an earlier draft follow their
+  paragraph to the current text; those whose paragraph is gone have their own view.
+- Another copy of a known table updates the decisions. The earlier ones go to the history of each comment, in
+  the order in which the files were saved, whatever the order of import.
+- If a draft numbers its subclauses from 0 and the comments count from 1, the shift is recognised.
+- The three rounds of the pilot together: 613 comments, 574 placed exactly in their own draft, 31 on text that
+  no longer exists.
 
-The comments on the pilot's second draft use clause numbers that are one higher than in version 10 (4.2 for
-4.1). The import of that round needs a way to shift the numbers.
+Not built yet: following "see" references, and tables in PDF files.
 
 ## 6. Follow-up after publication
 
@@ -307,7 +325,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 |---|---|---|
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
 | 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | |
-| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import built |
+| 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
@@ -339,3 +357,4 @@ while they are cheap to fix.
 | 2026-12-20 | Comment codes: (1) accepted, (2) accepted with changes, (3) rejected, (4) to clarify, (6) under discussion |
 | 2026-12-20 | Colours in comment tables never decide the status of a comment |
 | 2026-12-20 | The Word and comment imports are built before phase 1, to work with real comments early |
+| 2026-12-20 | Earlier drafts are stored in the same file; a paragraph keeps one `id` through all drafts |
