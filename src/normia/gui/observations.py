@@ -226,7 +226,7 @@ class ObservationsPanel(QWidget):
         self._show_current()
 
     def _place(self, observation: Observation) -> str:
-        names = [self._references[t] for t in observation.targets if t in self._references]
+        names = [self._references.get(t, "text that is gone") for t in observation.targets]
         return ", ".join(names) or "Document"
 
     def _fill_row(self, item: QTreeWidgetItem, observation: Observation) -> None:

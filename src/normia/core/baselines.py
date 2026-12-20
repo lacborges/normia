@@ -6,6 +6,7 @@ import difflib
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from enum import StrEnum
 from uuid import UUID, uuid4
 
 from normia.core.markup import plain_text
@@ -21,7 +22,7 @@ ALIKE_ELSEWHERE = 0.6  # needed between sections with different titles
 
 @dataclass(frozen=True)
 class Match:
-    """An article of the earlier draft recognised in a later text."""
+    """An article of the added draft ("old") recognised in another text ("new")."""
 
     old: str
     new: str
@@ -39,7 +40,7 @@ class Comparison:
 
     baseline: Baseline
     matches: list[Match]
-    without_match: list[str]  # references in the earlier draft
+    without_match: list[str]  # references in the added draft
 
 
 def as_standard(standard: Standard, baseline: Baseline | None) -> Standard:
@@ -154,39 +155,89 @@ def _match_sections(old: Standard, new: Standard, articles: dict[UUID, UUID]) ->
     return result
 
 
-def add_earlier_draft(standard: Standard, draft: Standard, title: str, date: str) -> Comparison:
-    """Keep the draft as a baseline, and give its paragraphs the ids they have later.
+def _recognise(draft: Standard, texts: list[Standard]) -> tuple[list[Match], list[str]]:
+    """Give the draft the ids of the texts, which are compared one after the other.
 
-    The draft is compared with the next later text first, because that one is the most alike,
-    then with the others, for paragraphs that were away for a while.
+    The text that is the most alike comes first. The others are for paragraphs that were away
+    for a while. Returns the matches and the articles that are in none of the texts.
     """
-    baseline = Baseline(title=title, date=date, sections=draft.sections)
-    later = [b for b in standard.baselines if b.date > date]
-    earlier = [b for b in standard.baselines if b.date <= date]
-    texts = [as_standard(standard, b) for b in [*later, None, *reversed(earlier)]]
-
     articles: dict[UUID, UUID] = {}
     sections: dict[UUID, UUID] = {}
     matches: list[Match] = []
     for text in texts:
         taken = set(articles.values())
-        old = [c for c in _articles(draft) if c.entry.node.id not in articles]
-        new = [c for c in _articles(text) if c.entry.node.id not in taken]
-        for first, second, similarity in _match_articles(old, new):
+        own = [c for c in _articles(draft) if c.entry.node.id not in articles]
+        other = [c for c in _articles(text) if c.entry.node.id not in taken]
+        for first, second, similarity in _match_articles(own, other):
             node_id = second.entry.node.id
             articles[first.entry.node.id] = node_id
             matches.append(Match(first.quoted, second.quoted, node_id, similarity))
         for first, second in _match_sections(draft, text, articles).items():
             if first not in sections and second not in sections.values():
                 sections[first] = second
-
     without = [c.quoted for c in _articles(draft) if c.entry.node.id not in articles]
     new_ids = articles | sections
     for entry in list(walk(draft)):
         if entry.node.id in new_ids:
             entry.node.id = new_ids[entry.node.id]
+    return matches, without
+
+
+def add_earlier_draft(standard: Standard, draft: Standard, title: str, date: str) -> Comparison:
+    """Keep the draft as an earlier version, at its place in time."""
+    baselines = standard.baselines
+    position = next((i for i, b in enumerate(baselines) if b.date > date), len(baselines))
+    order = [*baselines[position:], None, *reversed(baselines[:position])]
+    matches, without = _recognise(draft, [as_standard(standard, b) for b in order])
+    baseline = Baseline(title=title, date=date, sections=draft.sections)
     standard.pictures = {**draft.pictures, **standard.pictures}
-    standard.baselines = sorted([*standard.baselines, baseline], key=lambda b: b.date)
+    standard.baselines = [*baselines[:position], baseline, *baselines[position:]]
+    return Comparison(baseline, matches, without)
+
+
+def _keep_current(standard: Standard, title: str, sections: list[Section]) -> Baseline:
+    baseline = Baseline(
+        title=title, date=standard.version_date, note=standard.version_note, sections=sections
+    )
+    standard.baselines = [*standard.baselines, baseline]
+    for group in standard.comment_rounds:
+        if group.baseline_id is None:
+            group.baseline_id = baseline.id
+    return baseline
+
+
+def save_version(standard: Standard, title: str, note: str, date: str) -> Baseline:
+    """Keep the present text as a version and go on working, like a commit."""
+    standard.version_date, standard.version_note = date, note
+    copies = [section.model_copy(deep=True) for section in standard.sections]
+    baseline = _keep_current(standard, title, copies)
+    standard.version = standard.version_date = standard.version_note = ""
+    return baseline
+
+
+def add_newer_version(
+    standard: Standard, draft: Standard, title: str, date: str, previous_title: str
+) -> Comparison:
+    """The draft becomes the current text. The present one is kept as an earlier version.
+
+    Rationale, tags and marks for national choices go along with their article. Comments stay
+    with the version they were written for.
+    """
+    order = [None, *reversed(standard.baselines)]
+    matches, without = _recognise(draft, [as_standard(standard, b) for b in order])
+    before = {entry.node.id: entry.node for entry in walk(standard)}
+    for entry in walk(draft):
+        node, old = entry.node, before.get(entry.node.id)
+        if isinstance(node, Article) and isinstance(old, Article):
+            node.rationale = old.rationale
+            node.tags = [*(tag for tag in old.tags if tag != "import-check"), *node.tags]
+        if isinstance(node, Article | Section) and isinstance(old, Article | Section):
+            node.national_choice = node.national_choice or old.national_choice
+    baseline = _keep_current(standard, previous_title, standard.sections)
+    standard.sections = draft.sections
+    standard.pictures = {**draft.pictures, **standard.pictures}
+    standard.title = draft.title or standard.title
+    standard.version, standard.version_date, standard.version_note = title, date, ""
     return Comparison(baseline, matches, without)
 
 
@@ -227,7 +278,7 @@ def versions(standard: Standard, node_id: UUID) -> list[Version]:
     for baseline in [None, *reversed(standard.baselines)]:
         for entry in walk(as_standard(standard, baseline)):
             if entry.node.id == node_id:
-                title = baseline.title if baseline else "Current text"
+                title = baseline.title if baseline else standard.version or "Current text"
                 baseline_id = baseline.id if baseline else None
                 text = node_text(entry.node)
                 result.append(Version(title, reference(entry), text, baseline_id))
@@ -253,3 +304,73 @@ def differences(old: str, new: str) -> list[tuple[str, str]]:
         if d > c:
             result.append(("added", "".join(second[c:d])))
     return result
+
+
+# --- changes from one version to the next ------------------------------------------------
+
+
+class ChangeKind(StrEnum):
+    NEW = "new"
+    CHANGED = "changed"
+    RENUMBERED = "renumbered"
+    REMOVED = "removed"
+
+
+@dataclass(frozen=True)
+class Change:
+    kind: ChangeKind
+    node_id: UUID
+    old_reference: str
+    new_reference: str
+    old_text: str
+    new_text: str
+
+    @property
+    def place(self) -> str:
+        if self.kind is ChangeKind.REMOVED:
+            return self.old_reference
+        if self.old_reference and self.old_reference != self.new_reference:
+            return f"{self.new_reference} (was {self.old_reference})"
+        return self.new_reference
+
+
+def history(standard: Standard) -> list[tuple[Baseline | None, Baseline | None]]:
+    """Each version with the one before it, the current text (None) first."""
+    newest_first = [None, *reversed(standard.baselines)]
+    return list(zip(newest_first, newest_first[1:], strict=False))
+
+
+def changes(standard: Standard, version: Baseline | None, before: Baseline) -> list[Change]:
+    """What a version changed, in reading order. Removed parts come where they were."""
+    old = {e.node.id: e for e in walk(as_standard(standard, before)) if e.parent}
+    new = {e.node.id: e for e in walk(as_standard(standard, version)) if e.parent}
+
+    def compare(node_id: UUID) -> Change | None:
+        first, second = old.get(node_id), new.get(node_id)
+        texts = [node_text(e.node) if e else "" for e in (first, second)]
+        quoted = [reference(e) if e else "" for e in (first, second)]
+        if first is None:
+            kind = ChangeKind.NEW
+        elif second is None:
+            kind = ChangeKind.REMOVED
+        elif texts[0].split() != texts[1].split():
+            kind = ChangeKind.CHANGED
+        elif quoted[0] != quoted[1] and first.node.number != second.node.number:
+            kind = ChangeKind.RENUMBERED
+        else:
+            return None
+        return Change(kind, node_id, *quoted, *texts)
+
+    result = []
+    order = list(old)
+    removed_after: dict[UUID | None, list[UUID]] = defaultdict(list)
+    last = None
+    for node_id in order:
+        if node_id in new:
+            last = node_id
+        else:
+            removed_after[last].append(node_id)
+    for node_id in [None, *new]:
+        own = [node_id] if node_id else []
+        result += [compare(i) for i in [*own, *removed_after.get(node_id, [])]]
+    return [change for change in result if change]

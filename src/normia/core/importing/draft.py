@@ -11,9 +11,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
 
+from normia.core.annexes import find_open_points
 from normia.core.importing.word import Changes, Paragraph, Table, read_word
 from normia.core.models import Article, Section, Standard
 from normia.core.outline import reference, walk
+from normia.core.pictures import without_pictures
 
 CHECK_TAG = "import-check"
 
@@ -55,6 +57,7 @@ def import_draft(path: Path, changes: Changes = Changes.ACCEPTED) -> ImportedDra
     result.saved = word.saved
     result.standard.pictures = word.pictures
     builder.report_pictures(word.picture_problems)
+    find_open_points(result.standard)
     if not result.standard.title:
         result.standard.title = path.stem
     if word.footnotes:
@@ -101,7 +104,8 @@ class _Builder:
     def _is_title(self, block: Paragraph) -> bool:
         """Some formulas have a heading style by mistake: "[N/mm²] (A.1)"."""
         has_number = bool(block.number or _NUMBER.match(block.text))
-        return has_number or not block.text or bool(re.search(r"[^\W\d_]{3}", block.text))
+        text = without_pictures(block.text)
+        return has_number or not block.text or bool(re.search(r"[^\W\d_]{3}", text))
 
     def _heading(self, block: Paragraph) -> None:
         number, title = block.number.rstrip("."), block.text

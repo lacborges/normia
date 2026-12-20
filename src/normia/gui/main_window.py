@@ -20,23 +20,51 @@ from PySide6.QtWidgets import (
 )
 
 from normia.core import comments, outline, storage
+from normia.core.annexes import (
+    OtherStandard,
+    accept_returned,
+    add_annex,
+    compare_returned,
+    copy_for_country,
+    find_open_points,
+)
 from normia.core.baselines import (
     Comparison,
     add_earlier_draft,
+    add_newer_version,
     as_standard,
     baseline_of,
+    changes,
+    save_version,
 )
 from normia.core.checks import check_numbering
 from normia.core.importing.comments import find_places, read_comments
 from normia.core.importing.draft import ImportedDraft, Remark, import_draft
 from normia.core.importing.pictures import convert_picture
 from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
-from normia.core.models import Article, Comment, CommentRound, Decision, Purpose, Section, Standard
+from normia.core.models import (
+    Article,
+    Comment,
+    CommentRound,
+    Decision,
+    NationalAnnex,
+    Purpose,
+    Section,
+    Standard,
+)
 from normia.core.observations import count_active, from_comment, observation_of
 from normia.core.pictures import PictureError, add_picture, picture_link
-from normia.core.reports import write_changes, write_list
+from normia.core.reports import (
+    write_annex,
+    write_changes,
+    write_list,
+    write_overview,
+    write_version_changes,
+)
+from normia.gui.annexes import AnnexDialog, AnnexesPanel, ChoicesTable
 from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
+from normia.gui.history import HistoryPanel
 from normia.gui.observations import ObservationsPanel, today
 from normia.gui.report import ImportReport
 from normia.gui.richtext import Preview, picture_png
@@ -64,12 +92,18 @@ class MainWindow(QMainWindow):
         self.side.addTab(self.comments, "Comments")
         self.side.addTab(self.versions, "Earlier drafts")
         self.side.addTab(self.observations, "Observations")
+        self.annexes = AnnexesPanel()
+        self.side.addTab(self.annexes, "National annexes")
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
         self.preview = Preview()
         self.centre = QTabWidget()
         self.centre.addTab(self.editor, "Edit")
         self.centre.addTab(self.preview, "Preview")
+        self.history = HistoryPanel()
+        self.centre.addTab(self.history, "Versions")
+        self.choices = ChoicesTable()
+        self.centre.addTab(self.choices, "National choices")
         splitter.addWidget(self.centre)
         splitter.addWidget(self.side)
         splitter.setStretchFactor(1, 1)
@@ -96,6 +130,14 @@ class MainWindow(QMainWindow):
         self.comments.follow_up_requested.connect(self._follow_up)
         self.observations.node_requested.connect(self._select_if_present)
         self.observations.edited.connect(self._observations_edited)
+        self.history.node_requested.connect(self._select_if_present)
+        self.history.edited.connect(self._mark_modified)
+        self.history.save_requested.connect(self.save_version)
+        self.history.report_requested.connect(self._report_version)
+        self.annexes.node_requested.connect(self._select_if_present)
+        self.annexes.country_requested.connect(self.add_country)
+        self.annexes.edited.connect(self._annexes_edited)
+        self.choices.chosen.connect(self._show_choice)
         self._show_document(Standard(), None)
 
     def _create_actions(self) -> None:
@@ -112,6 +154,8 @@ class MainWindow(QMainWindow):
         self.save_action = action("&Save", self.save_document, keys.Save)
         self.save_as_action = action("Save &as…", self.save_document_as, "Ctrl+Shift+S")
         self.import_draft_action = action("&Draft from Word…", self.import_draft)
+        self.import_newer_action = action("&Newer version from Word…", self.import_newer)
+        self.save_version_action = action("Save as a &version…", self.save_version)
         self.import_earlier_action = action("&Earlier draft from Word…", self.import_earlier)
         self.import_comments_action = action("&Comment table from Word…", self.import_comments)
         self.quit_action = action("&Quit", self.close, "Ctrl+Q")
@@ -130,11 +174,16 @@ class MainWindow(QMainWindow):
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addActions([self.new_action, self.open_action])
         file_menu.addSeparator()
-        file_menu.addActions([self.save_action, self.save_as_action])
+        file_menu.addActions([self.save_action, self.save_as_action, self.save_version_action])
         file_menu.addSeparator()
         import_menu = file_menu.addMenu("&Import")
         import_menu.addActions(
-            [self.import_draft_action, self.import_earlier_action, self.import_comments_action]
+            [
+                self.import_draft_action,
+                self.import_newer_action,
+                self.import_earlier_action,
+                self.import_comments_action,
+            ]
         )
         file_menu.addSeparator()
         file_menu.addAction(self.quit_action)
@@ -167,6 +216,23 @@ class MainWindow(QMainWindow):
                     ),
                 )
             )
+        annex_menu = self.menuBar().addMenu("&National annexes")
+        for text, slot in (
+            ("&Add a country…", self.add_country),
+            ("&Name and introduction…", self.edit_country),
+            ("&Remove a country…", self.remove_country),
+            ("&Find the places open to national choice", self.find_open_points),
+            (None, None),
+            ("&Send an annex to its country…", self.send_annex),
+            ("Take a &returned annex…", self.take_annex),
+            (None, None),
+            ("Annex in &Word…", self.report_annex),
+            ("&Overview of the countries in Word…", self.report_overview),
+        ):
+            if text:
+                annex_menu.addAction(action(text, slot))
+            else:
+                annex_menu.addSeparator()
         self.tree.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.tree.view.addActions(
             [*structure, self.up_action, self.down_action, self.delete_action]
@@ -270,6 +336,8 @@ class MainWindow(QMainWindow):
         result = self._read_draft(path)
         if result is None:
             return
+        result.standard.version = path.stem
+        result.standard.version_date = result.saved
         self._show_document(result.standard, None)
         self.setWindowModified(True)
         self._show_report(path.name, result.remarks)
@@ -555,6 +623,7 @@ class MainWindow(QMainWindow):
         self.versions.show_entry(self.standard, entry)
         self.preview.show_entry(self.standard, entry)
         self.observations.show_entry(self.standard, entry)
+        self.annexes.show_entry(self.standard, entry)
         section = self._current_section()
         self.add_article_action.setEnabled(section is not None)
         self.add_subsection_action.setEnabled(section is not None)
@@ -566,11 +635,271 @@ class MainWindow(QMainWindow):
     def _show_comments(self) -> None:
         self.side.setVisible(bool(self.standard.sections))
         self._show_counts()
+        self._show_changes()
         self.comments.refresh()
         self.observations.refresh()
+        self.annexes.refresh()
+        self.history.show_standard(self.standard)
+        self.choices.show_standard(self.standard)
 
     def _show_counts(self) -> None:
         self.tree.show_counts(comments.count_comments(self.standard), count_active(self.standard))
+
+    def _show_changes(self) -> None:
+        """Mark in the tree what is different from the version before."""
+        found, since = {}, ""
+        if self.standard.baselines:
+            before = self.standard.baselines[-1]
+            since = before.title
+            found = {c.node_id: c.kind.value for c in changes(self.standard, None, before)}
+        self.tree.show_changes(found, since)
+
+    def _mark_modified(self) -> None:
+        self.setWindowModified(True)
+
+    # --- versions ---
+
+    def import_newer(self) -> None:
+        if not self.standard.sections:
+            self.import_draft()
+            return
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Import a newer version", self._folder(), WORD_FILTER
+        )
+        if name:
+            self.import_newer_from(Path(name))
+
+    def import_newer_from(self, path: Path) -> None:
+        result = self._read_draft(path)
+        if result is None:
+            return
+        if not result.standard.sections:
+            QMessageBox.critical(self, "Cannot import the version", f"No headings found in {path}")
+            return
+        present = self.standard.version_date
+        if present and result.saved and result.saved < present:
+            answer = QMessageBox.question(
+                self,
+                "Import a newer version",
+                f"This file was saved on {result.saved}, before the current version ({present}). "
+                "Import it as the newer version all the same?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        previous, confirmed = QInputDialog.getText(
+            self,
+            "Current version",
+            "The present text is kept as an earlier version. Its name:",
+            text=self.standard.version or (self.path.stem if self.path else "Previous version"),
+        )
+        if not confirmed:
+            return
+        title, confirmed = QInputDialog.getText(
+            self, "Newer version", "Name of the new version:", text=path.stem
+        )
+        if not confirmed:
+            return
+        with self._busy():
+            found = add_newer_version(
+                self.standard,
+                result.standard,
+                title.strip() or path.stem,
+                result.saved,
+                previous.strip() or "Previous version",
+            )
+        self.setWindowModified(True)
+        self.tree.show_standard(self.standard, self.standard.id)
+        self._show_comments()
+        self.check()
+        self.centre.setCurrentWidget(self.history)
+        doubtful = [match for match in found.matches if not match.is_certain]
+        remarks = [
+            Remark(m.node_id, f"{m.old} was recognised as the former {m.new} ({m.similarity:.0%})")
+            for m in sorted(doubtful, key=lambda m: m.similarity)
+        ]
+        remarks += result.remarks
+        text = (
+            f"{len(found.matches)} paragraphs were recognised, {len(found.without_match)} are new. "
+            f"{len(doubtful)} changed a lot: click one, and compare the texts in “Earlier drafts”. "
+            "The other points come from reading the file."
+        )
+        self._show_report(path.name, remarks, text)
+
+    def save_version(self) -> None:
+        if not self.standard.sections:
+            return
+        name, confirmed = QInputDialog.getText(
+            self, "Save as a version", "Name of this version:", text=self.standard.version
+        )
+        if not confirmed or not name.strip():
+            return
+        note, confirmed = QInputDialog.getText(
+            self,
+            "Save as a version",
+            "What changed, in a few words:",
+            text=self.standard.version_note,
+        )
+        if confirmed:
+            save_version(self.standard, name.strip(), note.strip(), today())
+            self._comments_edited()
+
+    def _report_version(self, version, before) -> None:
+        self.write_report(
+            "Changes in Word",
+            "changes",
+            lambda *rest: write_version_changes(self.standard, version, before, *rest),
+        )
+
+    # --- national annexes ---
+
+    def _annexes_edited(self) -> None:
+        self.setWindowModified(True)
+        self.choices.show_standard(self.standard)
+
+    def _show_choice(self, node_id, annex: NationalAnnex) -> None:
+        self._select_if_present(node_id or self.standard.id)
+        self.side.setCurrentWidget(self.annexes)
+        self.annexes.choose(annex)
+
+    def add_country(self) -> None:
+        if not self.standard.sections:
+            return
+        new = NationalAnnex(country="", code=f"{self.standard.code}/NA".strip("/"))
+        if AnnexDialog(new, self).exec():
+            self.add_country_from(new)
+
+    def add_country_from(self, details: NationalAnnex) -> None:
+        if any(a.country == details.country for a in self.standard.national_annexes):
+            QMessageBox.information(self, "Add a country", f"{details.country} is already here.")
+            return
+        annex = add_annex(self.standard, details.country)
+        for name in ("code", "title", "edition", "introduction"):
+            setattr(annex, name, getattr(details, name))
+        self._annexes_edited()
+        self.side.setCurrentWidget(self.annexes)
+        self.annexes.choose(annex)
+
+    def _ask_annex(self, title: str) -> NationalAnnex | None:
+        annexes = self.standard.national_annexes
+        if not annexes:
+            QMessageBox.information(self, title, "There is no national annex yet. Add a country.")
+            return None
+        chosen = self.annexes.annex()
+        if chosen is not None or len(annexes) == 1:
+            return chosen or annexes[0]
+        names = [annex.country for annex in annexes]
+        name, confirmed = QInputDialog.getItem(self, title, "Country:", names, 0, False)
+        return annexes[names.index(name)] if confirmed else None
+
+    def edit_country(self) -> None:
+        annex = self._ask_annex("National annex")
+        if annex is not None and AnnexDialog(annex, self).exec():
+            self._annexes_edited()
+            self.annexes.choose(annex)
+
+    def remove_country(self) -> None:
+        annex = self._ask_annex("Remove a country")
+        if annex is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Remove a country",
+            f"Remove the annex of {annex.country} with {len(annex.choices)} choices? "
+            "This cannot be undone.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            rest = [a for a in self.standard.national_annexes if a is not annex]
+            self.standard.national_annexes[:] = rest
+            self._annexes_edited()
+            self.annexes.refresh()
+
+    def find_open_points(self) -> None:
+        count = find_open_points(self.standard)
+        if count:
+            self._annexes_edited()
+        self.annexes.refresh()
+        self.choices.show_standard(self.standard)
+        QMessageBox.information(self, "National choice", f"{count} new places were marked.")
+
+    def send_annex(self) -> None:
+        annex = self._ask_annex("Send an annex")
+        if annex is None:
+            return
+        suggested = (
+            Path(self._folder()) / f"{Path(self._suggested_name()).stem}_{annex.country}.json"
+        )
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "Send an annex to its country", str(suggested), FILE_FILTER
+        )
+        if not chosen:
+            return
+        path = Path(chosen)
+        if self.path is not None and path.resolve() == self.path.resolve():
+            QMessageBox.critical(self, "Send an annex", "This would overwrite the open document.")
+            return
+        try:
+            storage.save(copy_for_country(self.standard, annex), path)
+        except OSError as error:
+            QMessageBox.critical(self, "Cannot save the file", f"{path}\n\n{error}")
+            return
+        QMessageBox.information(
+            self,
+            "Send an annex",
+            f"{path}\n\nThis file contains the text of the standard and the annex of "
+            f"{annex.country} only. Comments, observations, rationale, earlier versions and other "
+            "countries are left out.",
+        )
+
+    def take_annex(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Take a returned annex", self._folder(), FILE_FILTER
+        )
+        if name:
+            self.take_annex_from(Path(name))
+
+    def take_annex_from(self, path: Path) -> None:
+        title = "Take a returned annex"
+        try:
+            other = storage.load(path).standard
+            found = compare_returned(self.standard, other)
+        except (OSError, storage.FormatError, OtherStandard) as error:
+            QMessageBox.critical(self, title, f"{path}\n\n{error}")
+            return
+        if not found:
+            QMessageBox.information(self, title, "There is no national annex in this file.")
+        for returned in found:
+            country = returned.annex.country
+            if returned.present is not None and not returned.differences:
+                QMessageBox.information(self, title, f"{country}: nothing is different.")
+                continue
+            listed = "\n".join(returned.differences[:20])
+            more = len(returned.differences) - 20
+            listed += f"\nand {more} more" if more > 0 else ""
+            answer = QMessageBox.question(
+                self,
+                title,
+                f"Take the annex of {country}? It replaces the one in this document.\n\n{listed}",
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                accept_returned(self.standard, other, returned)
+                self._annexes_edited()
+        self.annexes.refresh()
+
+    def report_annex(self) -> None:
+        annex = self._ask_annex("Annex in Word")
+        if annex is not None:
+            self.write_report(
+                "Annex in Word",
+                f"NA_{annex.country}",
+                lambda *rest: write_annex(self.standard, annex, *rest),
+            )
+
+    def report_overview(self) -> None:
+        self.write_report(
+            "Overview of the countries",
+            "national_choices",
+            lambda *rest: write_overview(self.standard, *rest),
+        )
 
     def _observations_edited(self) -> None:
         self.setWindowModified(True)
@@ -631,6 +960,9 @@ class MainWindow(QMainWindow):
         if self.preview.isVisible():
             self.preview.refresh()
         self.observations.refresh()  # a proposal can be outdated now
+        self.annexes.refresh()
+        self.choices.show_standard(self.standard)
+        self._show_changes()
         issues = check_numbering(self.standard)
         menu = self.issues_button.menu()
         menu.clear()

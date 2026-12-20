@@ -53,6 +53,9 @@ def used_pictures(standard: Standard) -> set[str]:
         for comment in group.comments:
             for text in (comment.text, comment.proposal, comment.observations):
                 used.update(match[2] for match in LINK.finditer(text))
+    for annex in standard.national_annexes:
+        for text in (annex.introduction, *(c.text for c in annex.choices)):
+            used.update(match[2] for match in LINK.finditer(text))
     for observation in standard.observations:
         texts = [observation.text]
         if observation.proposal:

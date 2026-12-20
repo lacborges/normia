@@ -1,0 +1,345 @@
+{
+  "kind": "normia.standard",
+  "schema": 6,
+  "standard": {
+    "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
+    "code": "XX 1000-1",
+    "title": "Design of garden sheds (invented example)",
+    "edition": "2026",
+    "language": "en",
+    "version": "Second draft",
+    "version_date": "2026-12-20",
+    "version_note": "Formula for the snow load",
+    "sections": [
+      {
+        "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
+        "number": "1",
+        "title": "Scope",
+        "national_choice": false,
+        "articles": [
+          {
+            "id": "e8c3b2a9-3377-4c13-971c-bdb7c2b62264",
+            "number": "1",
+            "title": "",
+            "body": "This document applies to garden sheds with a floor area up to $20\\ \\mathrm{m^2}$.",
+            "notes": "",
+            "rationale": "",
+            "tags": [],
+            "national_choice": false
+          },
+          {
+            "id": "2206560e-0560-4bf2-b80c-424dadd4142d",
+            "number": "2",
+            "title": "",
+            "body": "It does not apply to greenhouses.",
+            "notes": "",
+            "rationale": "Glass needs its own rules; left to a later edition.",
+            "tags": [
+              "scope"
+            ],
+            "national_choice": false
+          }
+        ],
+        "sections": []
+      },
+      {
+        "id": "1c7a848d-727c-4b60-99f2-a83a854357a9",
+        "number": "2",
+        "title": "Actions",
+        "national_choice": false,
+        "articles": [],
+        "sections": [
+          {
+            "id": "8a4526f1-7c45-4d66-826d-820fdbe1c4a4",
+            "number": "2.1",
+            "title": "Snow",
+            "national_choice": false,
+            "articles": [
+              {
+                "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
+                "number": "1",
+                "title": "",
+                "body": "Roofs shall be verified for the snow load of Formula (2.1):\n\n$$s = \\frac{s_{k}}{1 + 0,1 α_{roof}}$$ (2.1)\n\nwhere\n\n$α_{roof}$ is the slope shown in Figure 2.1.\n\n![Picture](picture:83002a07e213f18d)\n\nFigure 2.1: Slope of the roof",
+                "notes": "",
+                "rationale": "",
+                "tags": [
+                  "snow",
+                  "loads"
+                ],
+                "national_choice": false
+              },
+              {
+                "id": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+                "number": "2",
+                "title": "",
+                "body": "The roof slope should be at least $5°$.",
+                "notes": "NOTE 1 The national annex may give another value.",
+                "rationale": "Ponding was reported on flat roofs.",
+                "tags": [
+                  "snow",
+                  "national choice"
+                ],
+                "national_choice": true
+              }
+            ],
+            "sections": []
+          },
+          {
+            "id": "dbc0919c-e9c1-4850-b6fe-0df4f01c9698",
+            "number": "2.2",
+            "title": "Wind",
+            "national_choice": false,
+            "articles": [
+              {
+                "id": "8d9abb4c-08aa-4c92-b479-34e63d5fdded",
+                "number": "1",
+                "title": "Uplift",
+                "body": "The shed shall be anchored against uplift.",
+                "notes": "",
+                "rationale": "",
+                "tags": [
+                  "wind"
+                ],
+                "national_choice": false
+              }
+            ],
+            "sections": []
+          }
+        ]
+      },
+      {
+        "id": "035b24aa-4a0b-483f-98be-27d91e2dab44",
+        "number": "A",
+        "title": "Annex A – Anchors",
+        "national_choice": false,
+        "articles": [],
+        "sections": [
+          {
+            "id": "d917d0b2-9e70-4194-9dc4-290e614b232a",
+            "number": "A.1",
+            "title": "General",
+            "national_choice": false,
+            "articles": [
+              {
+                "id": "a8607e22-ef4a-4037-a96e-d99bece6c0a4",
+                "number": "1",
+                "title": "",
+                "body": "Ground screws may be used as anchors.",
+                "notes": "",
+                "rationale": "",
+                "tags": [
+                  "wind"
+                ],
+                "national_choice": false
+              }
+            ],
+            "sections": []
+          }
+        ]
+      }
+    ],
+    "baselines": [
+      {
+        "id": "a263c7a1-7a90-481f-9bfa-8d755fa202f4",
+        "title": "First draft",
+        "date": "2026-06-01",
+        "note": "Text of the first meeting",
+        "sections": [
+          {
+            "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
+            "number": "1",
+            "title": "Scope",
+            "national_choice": false,
+            "articles": [
+              {
+                "id": "e8c3b2a9-3377-4c13-971c-bdb7c2b62264",
+                "number": "1",
+                "title": "",
+                "body": "This document applies to garden sheds with a floor area up to $10\\ \\mathrm{m^2}$.",
+                "notes": "",
+                "rationale": "",
+                "tags": [],
+                "national_choice": false
+              }
+            ],
+            "sections": []
+          },
+          {
+            "id": "1c7a848d-727c-4b60-99f2-a83a854357a9",
+            "number": "2",
+            "title": "Actions",
+            "national_choice": false,
+            "articles": [],
+            "sections": [
+              {
+                "id": "8a4526f1-7c45-4d66-826d-820fdbe1c4a4",
+                "number": "2.1",
+                "title": "Snow",
+                "national_choice": false,
+                "articles": [
+                  {
+                    "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
+                    "number": "1",
+                    "title": "",
+                    "body": "Roofs shall be verified for the snow load $s = 0.8\\, s_k$.",
+                    "notes": "",
+                    "rationale": "",
+                    "tags": [],
+                    "national_choice": false
+                  },
+                  {
+                    "id": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+                    "number": "2",
+                    "title": "",
+                    "body": "The roof slope may be at least $3°$.",
+                    "notes": "",
+                    "rationale": "",
+                    "tags": [],
+                    "national_choice": false
+                  }
+                ],
+                "sections": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "comment_rounds": [
+      {
+        "id": "6fc81098-9341-4e84-b27d-82a4a6e89cfc",
+        "title": "Invented enquiry",
+        "date": "2026-12-20",
+        "saved": "",
+        "baseline_id": null,
+        "comments": [
+          {
+            "id": "3e3f1894-28df-427f-b577-7ab4992229ab",
+            "label": "XA-001",
+            "line": "",
+            "clause": "2.1",
+            "paragraph": "(2)",
+            "kind": "te",
+            "text": "5° is too flat for tiles.",
+            "proposal": "Replace 5° by 10°.",
+            "observations": "(2)\nUse 8°.",
+            "member": "XA",
+            "decision": "partly accepted",
+            "targets": [
+              "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6"
+            ],
+            "place_is_certain": true,
+            "history": [
+              {
+                "decision": "open",
+                "observations": "(4)",
+                "source": "First copy",
+                "date": "2026-12-01"
+              }
+            ]
+          },
+          {
+            "id": "62ea248a-63e5-46be-adb1-45a7698c87f3",
+            "label": "XB-002",
+            "line": "",
+            "clause": "2.1",
+            "paragraph": "(4)",
+            "kind": "ed",
+            "text": "The sentence is too long.",
+            "proposal": "Split it.",
+            "observations": "See XA-001",
+            "member": "XB",
+            "decision": "to check",
+            "targets": [
+              "8a4526f1-7c45-4d66-826d-820fdbe1c4a4"
+            ],
+            "place_is_certain": false,
+            "history": []
+          }
+        ]
+      }
+    ],
+    "observations": [
+      {
+        "id": "fd23dfb6-d672-4eb6-8f50-beb321a1c048",
+        "kind": "error",
+        "purpose": "corrigendum",
+        "state": "open",
+        "text": "Tiled roofs leak below $8°$, as several owners reported.",
+        "author": "A. Gardener",
+        "date": "2026-12-20",
+        "source": "Letter from owners",
+        "targets": [
+          "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6"
+        ],
+        "comment_id": null,
+        "proposal": {
+          "old_body": "The roof slope should be at least $5°$.",
+          "old_notes": "NOTE 1 The national annex may give another value.",
+          "body": "The roof slope should be at least $8°$ for tiles and $5°$ for other materials.",
+          "notes": "NOTE 1 The national annex may give another value."
+        }
+      },
+      {
+        "id": "ee691029-e223-4b8c-a9be-1d9f614e2f54",
+        "kind": "need",
+        "purpose": "3rd generation",
+        "state": "open",
+        "text": "Greenhouses are not covered.",
+        "author": "B. Grower",
+        "date": "2026-12-20",
+        "source": "",
+        "targets": [
+          "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1"
+        ],
+        "comment_id": null,
+        "proposal": null
+      }
+    ],
+    "national_annexes": [
+      {
+        "id": "d124aa99-4d2c-4ec7-842e-87d8eb696463",
+        "country": "XA",
+        "code": "XX 1000-1/NA",
+        "title": "",
+        "edition": "",
+        "introduction": "",
+        "choices": [
+          {
+            "target": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+            "choice": "national choice",
+            "text": "The slope should be at least $10°$ above an altitude of 800 m.",
+            "rationale": "More snow.",
+            "parent_text": "The roof slope should be at least $5°$.\n\nNOTE 1 The national annex may give another value.",
+            "parent_reference": "2.1(2)"
+          }
+        ]
+      },
+      {
+        "id": "f7b4661f-33ba-4c97-85ee-a5252820a632",
+        "country": "XB",
+        "code": "XX 1000-1/NA",
+        "title": "",
+        "edition": "",
+        "introduction": "",
+        "choices": [
+          {
+            "target": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+            "choice": "recommended value kept",
+            "text": "",
+            "rationale": "",
+            "parent_text": "The roof slope should be at least $5°$.\n\nNOTE 1 The national annex may give another value.",
+            "parent_reference": "2.1(2)"
+          }
+        ]
+      }
+    ],
+    "pictures": {
+      "83002a07e213f18d": {
+        "media_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAWgAAADIAgMAAAC44JMcAAAACVBMVEX///8oKCh4lr5QuUftAAABPklEQVR42u3auw3CMBSFYRslI3gfUtAHyZ6SJdiHDaCAkiJxfB92gfhPFVnRVxxdGyEnBEIIIYQQQgghhBDyR8mblVMfOJZ1szZ1kdOSn2Poks47qx3omMvuup+erzmMocu8hiF0rQw/XS3DTafLGsbQ+zPXgZ7XcvzCNKYMD90ow04fzZyPTksOY2hBGTZaVIaJPtyALrp+GjlpcRlqWl6Glm5vQCMds2zm9LSuDA2tLENBF2UZYrp5NJtpQxlC2lKGiFZtQBWtnzkprTiNdLS9jBbtKKNBG2euTatPIzHtLOOA9pZRp4u3jBptO40kdI8y9un5/LoZoLf450rTdWWWOv2RhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoYeSNc+LEiKq/TKZXT8Pna5lw+P+293TQghhIzLB+JCJMjZLe+GAAAAAElFTkSuQmCC",
+        "width": 360
+      }
+    }
+  }
+}

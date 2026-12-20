@@ -9,8 +9,18 @@ from word_files import ROWS, make_comments, make_draft
 from normia.core import outline, storage
 from normia.core.comments import View
 from normia.core.importing.word import Changes
-from normia.core.models import Article, Decision, Picture, Purpose, Section, Standard
+from normia.core.models import (
+    Article,
+    Choice,
+    Decision,
+    NationalAnnex,
+    Picture,
+    Purpose,
+    Section,
+    Standard,
+)
 from normia.core.observations import propose
+from normia.gui.annexes import AnnexDialog
 from normia.gui.main_window import MainWindow
 from normia.gui.observations import ProposalDialog
 from normia.gui.richtext import picture_png
@@ -404,3 +414,120 @@ def test_svg_pictures_become_png():
         media_type="image/svg+xml", data=base64.b64encode(svg.encode()).decode(), width=100
     )
     assert picture_png(picture).startswith(b"\x89PNG")
+
+
+# --- versions ----------------------------------------------------------------------------
+
+
+def texts(monkeypatch, *values):
+    waiting = list(values)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: (waiting.pop(0), True))
+
+
+def test_import_a_newer_version(imported, tmp_path, monkeypatch):
+    monkeypatch.setattr(MainWindow, "_ask_changes", lambda _: Changes.ORIGINAL)
+    texts(monkeypatch, "Draft 1", "Draft 2")
+    imported.standard.version_date = ""
+    imported.import_newer_from(tmp_path / "draft.docx")
+    panel = imported.history
+    assert imported.centre.currentWidget() is panel
+    assert [panel.list.topLevelItem(i).text(0) for i in range(panel.list.topLevelItemCount())] == [
+        "Draft 2 (current text)",
+        "Draft 1",
+    ]
+    assert panel.list.topLevelItem(0).text(2) == "1 changed"
+    assert "shallmay" in panel.text.toPlainText()
+    panel.changes.itemDoubleClicked.emit(panel.changes.topLevelItem(0), 0)
+    assert outline.reference(imported._entry) == "2.1(2)"
+    index = imported.tree.view.currentIndex()
+    assert index.siblingAtColumn(3).data() == "changed"
+    assert labels(imported) == ["XB-003", "XB-004"]  # the comments are still there
+
+
+def test_save_as_a_version(window, monkeypatch):
+    texts(monkeypatch, "Meeting", "What we agreed")
+    window.save_version_action.trigger()
+    entry = select(window, "1(1)")
+    entry.node.body = "Other."
+    window.check()
+    assert window.tree.view.currentIndex().siblingAtColumn(3).data() == "changed"
+    window.centre.setCurrentWidget(window.history)
+    window.history.list.setCurrentItem(window.history.list.topLevelItem(1))
+    assert window.history.note.text() == "What we agreed"
+    window.history.name.setText("Meeting 1")
+    window.history.name.textEdited.emit("")
+    assert window.standard.baselines[0].title == "Meeting 1"
+
+
+# --- national annexes --------------------------------------------------------------------
+
+
+@pytest.fixture
+def swiss(window):
+    select(window, "2.1(2)")
+    window.annexes.is_open.click()
+    window.add_country_from(NationalAnnex(country="CH", code="SN XX/NA"))
+    return window.standard.national_annexes[0]
+
+
+def test_make_a_national_choice(window, swiss):
+    entry = select(window, "2.1(2)")
+    panel = window.annexes
+    assert window.side.currentWidget() is panel
+    assert panel.current().status is Choice.UNDECIDED
+    panel.choice.setCurrentIndex(panel.choice.findData(Choice.NATIONAL))
+    panel.choice.activated.emit(0)
+    panel.text.setPlainText("Use $8°$.")
+    assert swiss.choices[0].text == "Use $8°$."
+    assert panel.list.topLevelItem(0).text(2) == "national choice"
+    assert not panel.confirm_button.isVisible()
+
+    window.editor.forms[Article].fields["body"].setPlainText("The slope shall exceed $6°$.")
+    window.check()
+    assert panel.confirm_button.isVisible()
+    assert "shouldshall" in panel.warning.toPlainText()
+    window.centre.setCurrentWidget(window.choices)
+    assert "1 must be checked" in window.choices.hint.text()
+    panel.confirm_button.click()
+    assert not panel.confirm_button.isVisible()
+    select(window, "1(1)")
+    window.choices.table.cellClicked.emit(0, 0)
+    assert window._entry.node.id == entry.node.id
+
+
+def test_national_information_anywhere(window, swiss):
+    select(window, "1(1)")
+    assert window.annexes.current() is None
+    window.annexes.information_button.click()
+    assert swiss.choices[0].choice is Choice.INFORMATION
+    assert window.annexes.current().place == "1(1)"
+    assert not window.annexes.information_button.isEnabled()
+
+
+def test_send_and_take_back(window, swiss, monkeypatch, tmp_path):
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    path = tmp_path / "ch.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(path), ""))
+    window.send_annex()
+    sent = storage.load(path).standard
+    sent.national_annexes[0].edition = "2027"
+    storage.save(sent, path)
+    questions = []
+
+    def yes(*arguments):
+        questions.append(arguments[2])
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", yes)
+    window.take_annex_from(path)
+    assert "Edition" in questions[0]
+    assert window.standard.national_annexes[0].edition == "2027"
+
+
+def test_annex_dialog(window):
+    annex = NationalAnnex(country="")
+    dialog = AnnexDialog(annex, window)
+    assert not dialog.ok.isEnabled()
+    dialog.fields["country"].setText(" AT ")
+    dialog.accept()
+    assert annex.country == "AT"

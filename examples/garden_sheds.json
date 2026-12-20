@@ -1,17 +1,21 @@
 {
   "kind": "normia.standard",
-  "schema": 5,
+  "schema": 6,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
     "title": "Design of garden sheds (invented example)",
     "edition": "2026",
     "language": "en",
+    "version": "Second draft",
+    "version_date": "2026-12-20",
+    "version_note": "Formula for the snow load",
     "sections": [
       {
         "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
         "number": "1",
         "title": "Scope",
+        "national_choice": false,
         "articles": [
           {
             "id": "e8c3b2a9-3377-4c13-971c-bdb7c2b62264",
@@ -20,7 +24,8 @@
             "body": "This document applies to garden sheds with a floor area up to $20\\ \\mathrm{m^2}$.",
             "notes": "",
             "rationale": "",
-            "tags": []
+            "tags": [],
+            "national_choice": false
           },
           {
             "id": "2206560e-0560-4bf2-b80c-424dadd4142d",
@@ -31,7 +36,8 @@
             "rationale": "Glass needs its own rules; left to a later edition.",
             "tags": [
               "scope"
-            ]
+            ],
+            "national_choice": false
           }
         ],
         "sections": []
@@ -40,12 +46,14 @@
         "id": "1c7a848d-727c-4b60-99f2-a83a854357a9",
         "number": "2",
         "title": "Actions",
+        "national_choice": false,
         "articles": [],
         "sections": [
           {
             "id": "8a4526f1-7c45-4d66-826d-820fdbe1c4a4",
             "number": "2.1",
             "title": "Snow",
+            "national_choice": false,
             "articles": [
               {
                 "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
@@ -57,7 +65,8 @@
                 "tags": [
                   "snow",
                   "loads"
-                ]
+                ],
+                "national_choice": false
               },
               {
                 "id": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
@@ -69,7 +78,8 @@
                 "tags": [
                   "snow",
                   "national choice"
-                ]
+                ],
+                "national_choice": true
               }
             ],
             "sections": []
@@ -78,6 +88,7 @@
             "id": "dbc0919c-e9c1-4850-b6fe-0df4f01c9698",
             "number": "2.2",
             "title": "Wind",
+            "national_choice": false,
             "articles": [
               {
                 "id": "8d9abb4c-08aa-4c92-b479-34e63d5fdded",
@@ -88,7 +99,8 @@
                 "rationale": "",
                 "tags": [
                   "wind"
-                ]
+                ],
+                "national_choice": false
               }
             ],
             "sections": []
@@ -99,12 +111,14 @@
         "id": "035b24aa-4a0b-483f-98be-27d91e2dab44",
         "number": "A",
         "title": "Annex A – Anchors",
+        "national_choice": false,
         "articles": [],
         "sections": [
           {
             "id": "d917d0b2-9e70-4194-9dc4-290e614b232a",
             "number": "A.1",
             "title": "General",
+            "national_choice": false,
             "articles": [
               {
                 "id": "a8607e22-ef4a-4037-a96e-d99bece6c0a4",
@@ -115,7 +129,8 @@
                 "rationale": "",
                 "tags": [
                   "wind"
-                ]
+                ],
+                "national_choice": false
               }
             ],
             "sections": []
@@ -128,11 +143,13 @@
         "id": "a263c7a1-7a90-481f-9bfa-8d755fa202f4",
         "title": "First draft",
         "date": "2026-06-01",
+        "note": "Text of the first meeting",
         "sections": [
           {
             "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
             "number": "1",
             "title": "Scope",
+            "national_choice": false,
             "articles": [
               {
                 "id": "e8c3b2a9-3377-4c13-971c-bdb7c2b62264",
@@ -141,7 +158,8 @@
                 "body": "This document applies to garden sheds with a floor area up to $10\\ \\mathrm{m^2}$.",
                 "notes": "",
                 "rationale": "",
-                "tags": []
+                "tags": [],
+                "national_choice": false
               }
             ],
             "sections": []
@@ -150,12 +168,14 @@
             "id": "1c7a848d-727c-4b60-99f2-a83a854357a9",
             "number": "2",
             "title": "Actions",
+            "national_choice": false,
             "articles": [],
             "sections": [
               {
                 "id": "8a4526f1-7c45-4d66-826d-820fdbe1c4a4",
                 "number": "2.1",
                 "title": "Snow",
+                "national_choice": false,
                 "articles": [
                   {
                     "id": "5c7801c4-f052-48b9-942b-bf3ce9522d15",
@@ -164,7 +184,8 @@
                     "body": "Roofs shall be verified for the snow load $s = 0.8\\, s_k$.",
                     "notes": "",
                     "rationale": "",
-                    "tags": []
+                    "tags": [],
+                    "national_choice": false
                   },
                   {
                     "id": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
@@ -173,7 +194,8 @@
                     "body": "The roof slope may be at least $3°$.",
                     "notes": "",
                     "rationale": "",
-                    "tags": []
+                    "tags": [],
+                    "national_choice": false
                   }
                 ],
                 "sections": []
@@ -272,6 +294,44 @@
         ],
         "comment_id": null,
         "proposal": null
+      }
+    ],
+    "national_annexes": [
+      {
+        "id": "d124aa99-4d2c-4ec7-842e-87d8eb696463",
+        "country": "XA",
+        "code": "XX 1000-1/NA",
+        "title": "",
+        "edition": "",
+        "introduction": "",
+        "choices": [
+          {
+            "target": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+            "choice": "national choice",
+            "text": "The slope should be at least $10°$ above an altitude of 800 m.",
+            "rationale": "More snow.",
+            "parent_text": "The roof slope should be at least $5°$.\n\nNOTE 1 The national annex may give another value.",
+            "parent_reference": "2.1(2)"
+          }
+        ]
+      },
+      {
+        "id": "f7b4661f-33ba-4c97-85ee-a5252820a632",
+        "country": "XB",
+        "code": "XX 1000-1/NA",
+        "title": "",
+        "edition": "",
+        "introduction": "",
+        "choices": [
+          {
+            "target": "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6",
+            "choice": "recommended value kept",
+            "text": "",
+            "rationale": "",
+            "parent_text": "The roof slope should be at least $5°$.\n\nNOTE 1 The national annex may give another value.",
+            "parent_reference": "2.1(2)"
+          }
+        ]
       }
     ],
     "pictures": {

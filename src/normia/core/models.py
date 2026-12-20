@@ -27,6 +27,7 @@ class Article(_Model):
     notes: str = ""  # NOTES published with the paragraph
     rationale: str = ""  # background for drafters, never published
     tags: list[str] = Field(default_factory=list)
+    national_choice: bool = False  # open to national choice
 
     @field_validator("tags")
     @classmethod
@@ -44,6 +45,7 @@ class Section(_Model):
     id: UUID = Field(default_factory=uuid4)
     number: str = ""  # complete number: "8.2.1", "A.3"
     title: str = ""
+    national_choice: bool = False  # for annexes whose application is decided nationally
     articles: list[Article] = Field(default_factory=list)
     sections: list[Section] = Field(default_factory=list)
 
@@ -152,6 +154,41 @@ class Observation(_Model):
     proposal: Proposal | None = None
 
 
+class Choice(StrEnum):
+    UNDECIDED = "not decided"
+    RECOMMENDED = "recommended value kept"
+    NATIONAL = "national choice"
+    INFORMATION = "additional information"
+    # For the application of an annex:
+    NORMATIVE = "normative"
+    INFORMATIVE = "informative"
+    NOT_APPLICABLE = "not applicable"
+
+
+class NationalChoice(_Model):
+    """What one country says about one article or annex of the standard."""
+
+    target: UUID
+    choice: Choice = Choice.UNDECIDED
+    text: str = ""
+    rationale: str = ""  # internal
+    # The text of the standard when the choice was made, to notice later changes.
+    parent_text: str = ""
+    parent_reference: str = ""
+
+
+class NationalAnnex(_Model):
+    """The national annex of one country, linked to the standard by the ids of its articles."""
+
+    id: UUID = Field(default_factory=uuid4)
+    country: str  # "CH"
+    code: str = ""  # "SN EN 1993-1-10/NA"
+    title: str = ""
+    edition: str = ""
+    introduction: str = ""
+    choices: list[NationalChoice] = Field(default_factory=list)
+
+
 class Picture(_Model):
     """A picture used in the texts, which refer to it as ``![Picture](picture:key)``."""
 
@@ -161,7 +198,7 @@ class Picture(_Model):
 
 
 class Baseline(_Model):
-    """An earlier draft, kept as it was.
+    """An earlier version of the text, kept as it was, like a commit in git.
 
     A section or article that still exists has the same id here and in the current text.
     """
@@ -169,6 +206,7 @@ class Baseline(_Model):
     id: UUID = Field(default_factory=uuid4)
     title: str = ""
     date: str = ""
+    note: str = ""  # what this version is about
     sections: list[Section] = Field(default_factory=list)
 
 
@@ -180,10 +218,15 @@ class Standard(_Model):
     title: str = ""
     edition: str = ""  # "2023", "prEN 2021-09"
     language: str = "en"
+    # Name, date and note of the current version of the text
+    version: str = ""
+    version_date: str = ""
+    version_note: str = ""
     sections: list[Section] = Field(default_factory=list)
     baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
+    national_annexes: list[NationalAnnex] = Field(default_factory=list)
     pictures: dict[str, Picture] = Field(default_factory=dict)
 
     @model_validator(mode="after")

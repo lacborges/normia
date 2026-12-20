@@ -79,6 +79,7 @@ class StandardTree(QWidget):
         self._items: dict[str, QStandardItem] = {}
         self._counts: dict[str, QStandardItem] = {}
         self._open_points: dict[str, QStandardItem] = {}
+        self._changes: dict[str, QStandardItem] = {}
         self._rebuilding = False
 
     def selected_id(self) -> UUID | None:
@@ -95,6 +96,7 @@ class StandardTree(QWidget):
         self._items = {}
         self._counts = {}
         self._open_points = {}
+        self._changes = {}
         self._filter.entries = {}
         for entry in walk(standard):
             key = str(entry.node.id)
@@ -110,12 +112,15 @@ class StandardTree(QWidget):
             open_points.setData(key, ID_ROLE)
             open_points.setTextAlignment(count.textAlignment())
             self._open_points[key] = open_points
+            change = QStandardItem()
+            change.setData(key, ID_ROLE)
+            self._changes[key] = change
             above = self._items[str(entry.parent.id)] if entry.parent else self._model
-            above.appendRow([item, count, open_points])
+            above.appendRow([item, count, open_points, change])
         header = self.view.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column in (1, 2):
+        for column in (1, 2, 3):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         for key in expanded | {str(standard.id)}:
             if key in self._items:
@@ -130,7 +135,7 @@ class StandardTree(QWidget):
 
     def show_counts(self, comments: Counter[UUID], open_points: Counter[UUID]) -> None:
         """Number of comments and of open observations beside each node."""
-        self._model.setHorizontalHeaderLabels(["Standard", "Com.", "Obs."])
+        self._model.setHorizontalHeaderLabels(["Standard", "Com.", "Obs.", "Change"])
         self._model.horizontalHeaderItem(1).setToolTip("Comments")
         self._model.horizontalHeaderItem(2).setToolTip("Open observations")
         for items, counts, name in (
@@ -143,6 +148,14 @@ class StandardTree(QWidget):
                 item.setToolTip(f"{count} {name}" if count else "")
         self.view.setColumnHidden(1, not comments)
         self.view.setColumnHidden(2, not open_points)
+
+    def show_changes(self, changes: dict[UUID, str], since: str) -> None:
+        """What is different from the version before, beside each node."""
+        for key, item in self._changes.items():
+            text = changes.get(UUID(key), "")
+            item.setText(text)
+            item.setToolTip(f"{text} since {since}" if text else "")
+        self.view.setColumnHidden(3, not changes)
 
     def select(self, node_id: UUID) -> None:
         key = str(node_id)

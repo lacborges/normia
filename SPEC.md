@@ -38,14 +38,15 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 5)
+### 3.1 Built (file format version 6)
 
 ```
 Standard   id, code, title, edition, language, sections, baselines, comment_rounds,
-│            observations (section 6), pictures
+│            version, version_date, version_note, observations (section 6),
+│            national_annexes (section 3.3), pictures
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
-├ Baseline  id, title, date, sections (an earlier draft, kept as it was)
+├ Baseline  id, title, date, note, sections (an earlier version, kept as it was)
 └ CommentRound  id, title, date, saved, baseline_id, comments
   └ Comment  the row as written: label, line, clause, paragraph, kind, text, proposal, observations
              as understood: member, decision, targets, place_is_certain, history
@@ -67,7 +68,6 @@ Standard   id, code, title, edition, language, sections, baselines, comment_roun
 | Object | Content | Phase |
 |---|---|---|
 | Provision type | Requirement (shall), recommendation (should), permission (may), possibility (can), information | 1 |
-| National choice | Marks a paragraph open to national choice, with the recommended value | 1 |
 | Figure, table, formula | Numbered objects with their own identity, attached to an article | 1 |
 | Cross-reference | Link to a node of the same or another standard; survives renumbering | 1 |
 | Comment progress | Next step and progress of the work on a comment (section 5) | 3 |
@@ -75,13 +75,27 @@ Standard   id, code, title, edition, language, sections, baselines, comment_roun
 
 ### 3.3 National annexes
 
-A national annex is a separate Standard linked to its parent. Each of its articles can point to the
-parent article it completes, and gives the national choice: recommended value kept, other value, or
-extra information. A side-by-side view shows the parent paragraph with the choices of each country.
+The annexes of all countries are kept in the file of the standard. Each one has a country, code, title, edition
+and introduction, and a list of choices. A choice belongs to an article or an annex of the standard through its
+permanent `id`, so it survives renumbering.
 
-The link uses the permanent `id` of the parent article, so it survives renumbering. If the parent text changes,
-the annexes that depend on it are marked to be checked. Confirmed as a requirement on 2026-12-20; how the
-annexes are stored is open, see Q9.
+| For an article | For an annex |
+|---|---|
+| Not decided, recommended value kept, national choice, additional information | Not decided, normative, informative, not applicable, additional information |
+
+Built:
+
+- Places open to national choice are found from the text (mentions of the national annex, informative annexes)
+  and can be marked or unmarked by hand. In the pilot these are exactly the 7 places the standard lists.
+- The choices of all countries are shown beside the selected paragraph, and in a table of places by country.
+- A choice remembers the text of the standard it was made for. If that text changes, also through a new version,
+  the choice is marked to be checked, with the changes.
+- **Sending to a country:** a normal normia file with the text of the standard and one annex. Comments,
+  observations, rationale, tags, earlier versions and other countries are left out. The returned file is compared
+  and taken over after confirmation.
+- Word reports: the annex of one country, without the internal reasons, and the overview of all countries.
+
+Not built yet: national versions in several languages, and a consolidated text (standard and annex in one).
 
 ## 4. Importing existing texts
 
@@ -124,10 +138,18 @@ Not built yet: shapes drawn in Word itself, such as arrows on top of a picture (
 list, and the paragraph is marked), hatching in EMF drawings (shown grey), footnotes (counted in the report) and comparison with the source page. A note in
 the middle of a list is moved to the notes of its paragraph, so its exact position is lost.
 
-### 4.2 Built: earlier drafts
+### 4.2 Built: versions
 
-- The current text is imported first, then any number of earlier drafts. Each one is kept as a baseline and
-  ordered by the date on which the Word file was last saved.
+Versions work like commits in git: each one is kept complete, with a name, a date and a note, and the changes
+from one to the next can always be shown.
+
+- **Newer version:** the imported file becomes the current text and the present text is kept as a version.
+  Rationale, tags, observations and national choices go along with their paragraph. Comments stay with the
+  version they were written for.
+- **Earlier draft:** added to the history at its place in time, by the date on which the file was last saved.
+- **Save as a version:** keeps the present text before going on with the editing.
+- **Changes:** new, changed, renumbered and removed parts, marked in the tree and listed for each version, also
+  as a Word report with the comments on the old text.
 - A paragraph or clause that is recognised in a later text gets the same `id` there. The comparison uses the
   words, then the number and the title of the clause. Matches below 75 % similarity are listed for checking.
 - "Earlier drafts" shows the selected paragraph in each draft with the words added and removed. A wrong match
@@ -135,8 +157,8 @@ the middle of a list is moved to the notes of its paragraph, so its exact positi
 - Pilot: 74 of 79 paragraphs of version 16 and 45 of 55 of version 10 were recognised. The others were
   removed or rewritten.
 
-Not built yet: replacing the current text by a newer draft, which needs the same comparison and has to carry
-over the rationale and the tags.
+Not built yet: parallel branches, going back to an earlier version, and linking each change to the comment or
+observation that caused it.
 
 ## 5. Importing committee comments
 
@@ -354,7 +376,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | 0 | Project, data models, JSON files, window with tree and editor | Built |
 | 1 | Preview with formulas, figures and tables, provision types, cross-references, undo | Preview and pictures built |
 | 2 | Word and PDF import with review, baselines, comparison, Markdown, DOCX and PDF export | Word import, baselines and comparison built |
-| 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations and reports built |
+| 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
 | 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | |
@@ -369,7 +391,6 @@ while they are cheap to fix.
 | Q3 | Who runs the server, and which accounts do the committee members already have? | Phase 4 |
 | Q4 | Under which conditions do CEN and the national bodies allow the texts to be stored and shared? | Phase 4 |
 | Q6 | Must several languages of the same standard be linked paragraph by paragraph? | Phase 3 |
-| Q9 | Are the annexes kept in the same file as the parent, or in one file per country? | Phase 3 |
 | Q8 | Can the published EN 1993-1-10 and its 2025 amendment draft be obtained? The latest comments refer to them | Phase 3 |
 
 ## 14. Decisions
@@ -388,3 +409,5 @@ while they are cheap to fix.
 | 2026-12-20 | Earlier drafts are stored in the same file; a paragraph keeps one `id` through all drafts |
 | 2026-12-20 | Pictures are stored inside the JSON file, so that a document stays one file |
 | 2026-12-20 | The corrigendum draft has its own simple layout: place, old text, new text, reason |
+| 2026-12-20 | National annexes are kept in the file of the standard, with export and import for one country |
+| 2026-12-20 | Importing a newer draft keeps the former text as a version with its changes, like a commit in git |

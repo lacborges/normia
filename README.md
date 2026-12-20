@@ -4,8 +4,9 @@ A desktop application for people who draft technical standards. Edit a standard 
 keep the reasons behind the text, and follow its evolution.
 
 Early version: it imports Word drafts with their formulas, tables and pictures, and committee comment tables.
-It shows each comment beside its paragraph, compares drafts, records observations with proposed texts, writes
-a draft corrigendum in Word, and saves everything in one JSON file. Exports, PDF imports and shared projects are planned, see
+It shows each comment beside its paragraph, keeps every version with its changes, records observations
+with proposed texts, links the national annexes to the standard, writes drafts in Word, and saves everything in
+one JSON file. Exports, PDF imports and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
 ## Try it
@@ -26,7 +27,7 @@ normia examples/garden_sheds.json
 ```
 
 To import your own files, use **File > Import**: first the most recent draft, then earlier drafts if you have
-them, then the comment tables.
+them, then the comment tables. When a new draft arrives, use **Newer version from Word**.
 
 ## Contribute
 

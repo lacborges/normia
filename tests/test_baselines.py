@@ -1,16 +1,23 @@
 import pytest
+from docx import Document
 
 from normia.core import comments, outline
 from normia.core.baselines import (
+    ChangeKind,
     add_earlier_draft,
+    add_newer_version,
     as_standard,
+    changes,
     differences,
+    history,
+    save_version,
     separate,
     versions,
 )
 from normia.core.comments import View
 from normia.core.importing.comments import find_places
 from normia.core.models import Article, Comment, CommentRound, Decision, Section, Standard
+from normia.core.reports import write_version_changes
 
 SNOW = "Roofs of garden sheds shall carry the snow load of the place where they are built."
 SLOPE = "The slope of a tiled roof should be at least five degrees to let the water run off."
@@ -174,3 +181,69 @@ def test_another_table_is_not_a_copy(current):
     current.comment_rounds.append(copy_of_table("A", "", [("(1)", Decision.ACCEPTED)]))
     other = CommentRound(comments=[Comment(label="XA-0", text="Something else")])
     assert comments.find_same_round(current, other) is None
+
+
+# --- versions ----------------------------------------------------------------------------
+
+
+def summary(standard, version, before):
+    return [(c.kind, c.place) for c in changes(standard, version, before)]
+
+
+def test_a_newer_version_keeps_the_old_one(current):
+    slope = nodes(current)["4.2(2)"]
+    slope.rationale, slope.tags, slope.national_choice = "Rain.", ["roof", "import-check"], True
+    snow_id = nodes(current)["4.2(1)"].id
+    current.version, current.version_date, current.version_note = "Draft 1", "2026-01", "First"
+    current.comment_rounds = [CommentRound(comments=[Comment(targets=[slope.id])])]
+
+    newer = text_of({"5.1(1)": SLOPE.replace("five", "twelve"), "5.1(2)": PAINT})
+    found = add_newer_version(current, newer, "Draft 2", "2026-02", "Draft 1")
+    assert found.without_match == ["5.1(2)"]
+    (before,) = current.baselines
+    assert (before.title, before.date, before.note) == ("Draft 1", "2026-01", "First")
+    assert (current.version, current.version_date) == ("Draft 2", "2026-02")
+    now = nodes(current)["5.1(1)"]
+    assert now.id == slope.id
+    assert (now.rationale, now.tags, now.national_choice) == ("Rain.", ["roof"], True)
+    assert current.comment_rounds[0].baseline_id == before.id
+    assert summary(current, None, before) == [
+        (ChangeKind.RENUMBERED, "5.1 (was 4.2)"),
+        (ChangeKind.REMOVED, "4.2(1)"),
+        (ChangeKind.CHANGED, "5.1(1) (was 4.2(2))"),
+        (ChangeKind.NEW, "5.1(2)"),
+    ]
+    assert comments.comments_in(current, current.id, View.TEXT_GONE) == []
+
+    # A paragraph that comes back is recognised.
+    add_newer_version(current, text_of({"5.1(1)": SNOW}), "Draft 3", "2026-03", "Draft 2")
+    assert nodes(current)["5.1(1)"].id == snow_id
+    assert [b.title for b in current.baselines] == ["Draft 1", "Draft 2"]
+    Standard.model_validate(current.model_dump())
+
+
+def test_save_a_version_and_go_on(current):
+    before = save_version(current, "Meeting", "After the meeting", "2026-12-20")
+    article = nodes(current)["4.2(1)"]
+    assert changes(current, None, before) == []
+    article.body = "Something else."
+    assert summary(current, None, before) == [(ChangeKind.CHANGED, "4.2(1)")]
+    assert nodes(as_standard(current, before))["4.2(1)"].body == SNOW
+    assert (before.note, current.version) == ("After the meeting", "")
+    assert [(v, b) for v, b in history(current)] == [(None, before)]
+
+
+def test_report_of_a_version(current, tmp_path):
+    current.version = "Draft 1"
+    target = nodes(current)["4.2(2)"].id
+    remark = Comment(label="XA-7", decision=Decision.ACCEPTED, targets=[target])
+    current.comment_rounds = [CommentRound(comments=[remark])]
+    newer = text_of({"4.2(1)": SNOW, "4.2(2)": SLOPE})
+    add_newer_version(current, newer, "Draft 2", "", "Draft 1")
+    path = tmp_path / "changes.docx"
+    count = write_version_changes(current, None, current.baselines[0], path, "2026-12-20")
+    assert count == 1
+    cells = [c.text for c in Document(str(path)).tables[0].rows[1].cells]
+    assert cells[0] == "4.2(2)\nchanged"
+    assert "ten degrees" in cells[1] and "five degrees" in cells[2]
+    assert "XA-7: accepted" in cells[3]
