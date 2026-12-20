@@ -409,7 +409,7 @@ server (FastAPI) ──────┘ ──►  PostgreSQL
 | 3 | Comment tables, observations, corrigendum and 3rd generation reports, national annexes | Comments from Word, observations, national annexes and reports built |
 | 4 | Server, accounts, roles, proposals, synchronisation | |
 | 5 | Trial with one committee, corrections | |
-| 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | `.deb` tested; Windows and macOS prepared |
+| 6 | Installers for Linux, Windows and macOS, built by GitHub Actions | `.deb` and `.AppImage` tested; Windows and macOS prepared |
 
 The installers were prepared before phase 4, to find problems on Windows and macOS early. They are not signed:
 Windows and macOS warn the user at the first start. Signing needs a paid certificate for each system (Q10).

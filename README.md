@@ -11,8 +11,9 @@ everything in one JSON file. Exports, PDF imports and shared projects are planne
 
 ## Install
 
-The installers are on the Releases page of the repository: `.exe` for Windows, `.dmg` for macOS 14 or later, and
-`.deb` for Ubuntu 22.04, Debian 12 or later. They contain everything, so Python is not needed.
+Ask for the installer of your system: `.exe` for Windows, `.dmg` for macOS 14 or later, `.deb` for Ubuntu 22.04,
+Debian 12 or later, and `.AppImage` for other Linux systems (make it executable, then start it). They contain
+everything, so Python is not needed. To build them yourself, see [CLAUDE.md](CLAUDE.md).
 
 They are not signed yet, so the system warns at the first start:
 

@@ -98,18 +98,24 @@ references/           local copies of real standards, ignored by git
 
 # Build and release
 
+The installers are built on our own computers. GitHub can do it too, but its minutes are limited.
+Each one must be built on its own system:
+
 ```
 uv run python packaging/prepare.py                      # icons, licences, version
 uv run pyinstaller packaging/normia.spec --noconfirm    # dist/normia
 dist/normia/normia --self-test some_folder              # result.txt must say OK
-packaging/linux.sh dist/normia installers               # .deb (macos.sh: .dmg, windows.iss: .exe)
+packaging/linux.sh dist/normia installers               # .deb
+packaging/appimage.sh dist/normia installers path/to/appimagetool-x86_64.AppImage
+packaging/macos.sh dist/normia.app installers           # .dmg, on a Mac
+powershell -ExecutionPolicy Bypass -File packaging\windows.ps1     # all steps, on Windows
 ```
 
-- `.github/workflows/installers.yml` does this on Windows, macOS (both processors) and Linux when a version tag
-  is pushed, and puts the installers into a **draft** on the Releases page.
-- To release: `uv version --bump minor`, commit, then tag the commit with `v` and the version. The tag must be
-  the version in `pyproject.toml`.
-- Build minutes are limited and macOS counts several times: do not build at every push, and never push a tag
-  without being asked.
+- `.github/workflows/installers.yml` does the same on all systems, **only when started by hand**. Never start it
+  without being asked: macOS minutes count several times.
+- To release: `uv version --bump minor`, commit, then tag the commit with `v` and the version.
+- `appimagetool` is kept on the build computer, never downloaded by a script, and runs in a closed box.
+- On Linux no system library is packed, so that the program also runs on older systems. If a new package needs
+  another one, add it to the dependencies in `packaging/linux.sh`.
 - The self-test runs the packaged program. Extend `gui/selftest.py` when a new library needs its own data files.
-- The installers are not signed yet. An `.AppImage` is planned but not built.
+- The installers are not signed yet.

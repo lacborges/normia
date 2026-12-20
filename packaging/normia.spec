@@ -1,7 +1,6 @@
 # PyInstaller: uv run pyinstaller packaging/normia.spec --noconfirm
 # Makes a folder, not a single file: it starts faster, and the Qt libraries stay replaceable,
 # which their licence asks for.
-import re
 import sys
 from pathlib import Path
 
@@ -31,10 +30,16 @@ analysis = Analysis(
     datas=datas,
     excludes=["tkinter", "pytest", "PIL.ImageQt", "numpy", "matplotlib"],
 )
-# The GTK file dialog would bring all of GTK along. Qt has its own.
-analysis.binaries = [
-    item for item in analysis.binaries if not re.search(r"qgtk3|libg[td]k-3|libglycin", item[0])
-]
+if sys.platform == "linux":
+    # The libraries of the computer that builds would make the program fail on older ones. Every
+    # desktop has its own; the .deb names them. The GTK plugin would need all of GTK: Qt has its
+    # own file dialog.
+    system = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
+    analysis.binaries = [
+        item
+        for item in analysis.binaries
+        if not str(Path(item[1]).resolve()).startswith(system) and "qgtk3" not in item[0]
+    ]
 pyz = PYZ(analysis.pure)
 exe = EXE(
     pyz,

@@ -25,7 +25,7 @@ Section: editors
 Priority: optional
 Architecture: amd64
 Installed-Size: $(du -sk "$root/opt" | cut -f1)
-Depends: libc6 (>= 2.35), libegl1, libgl1, libfontconfig1, libdbus-1-3, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0
+Depends: libc6 (>= 2.34), libstdc++6, libgcc-s1, zlib1g, libzstd1, libbrotli1, libglib2.0-0t64 | libglib2.0-0, libgssapi-krb5-2, libdbus-1-3, libfontconfig1, libfreetype6, libegl1, libgl1, libx11-6, libx11-xcb1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-cursor0, libxcb-glx0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xkb1, libwayland-client0, libwayland-cursor0, libwayland-egl1
 Maintainer: normia <noreply@normia.invalid>
 Description: Editor and follow-up tool for technical standards
  Write standards paragraph by paragraph, import drafts and committee comments from
