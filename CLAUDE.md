@@ -31,9 +31,11 @@ Always go through `uv`; never call `pip`.
 # Layout
 
 ```
-src/normia/core/      models, tree operations, checks, storage; later: exports, imports, sync
-src/normia/gui/       PySide6: main window, tree, editor
-tests/                test_core.py, test_gui.py
+src/normia/core/      models, tree operations, comments, checks, storage; later: exports, sync
+src/normia/core/importing/
+                      word.py (what Word shows), draft.py (tree), comments.py (comment tables)
+src/normia/gui/       PySide6: main window, tree, editor, comments panel, import report
+tests/                test_core.py, test_import.py, test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
 examples/             invented documents only
 references/           local copies of real standards, ignored by git

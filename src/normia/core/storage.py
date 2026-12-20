@@ -18,10 +18,15 @@ from pydantic import ValidationError
 from normia.core.models import Standard
 
 KIND = "normia.standard"
-SCHEMA = 1
+SCHEMA = 2
+
+
+def _add_comment_rounds(content: dict) -> dict:
+    return {**content, "standard": {**content["standard"], "comment_rounds": []}}
+
 
 # TRANSLATIONS[n] turns the content of a version n file into version n + 1.
-TRANSLATIONS: dict[int, Callable[[dict], dict]] = {}
+TRANSLATIONS: dict[int, Callable[[dict], dict]] = {1: _add_comment_rounds}
 
 
 class FormatError(Exception):
@@ -54,6 +59,8 @@ def loads(text: str) -> Loaded:
             f"This file uses format version {found}, but this normia reads up to "
             f"version {SCHEMA}. Please update normia."
         )
+    if not isinstance(content.get("standard"), dict):
+        raise FormatError("This file contains no standard.")
     for version in range(found, SCHEMA):
         content = TRANSLATIONS[version](content)
     try:

@@ -50,13 +50,17 @@ def find(standard: Standard, node_id: UUID) -> Entry:
 
 
 def reference(entry: Entry) -> str:
-    """How people quote the node: "EN 1992-1-1", "8.2.1" or "8.2.1(3)"."""
+    """How people quote the node: "EN 1992-1-1", "8.2.1" or "8.2.1(3)".
+
+    Parts without a number, such as a foreword, are quoted by their title.
+    """
     node = entry.node
     if isinstance(node, Standard):
         return node.code
     if isinstance(node, Section):
-        return node.number
-    return f"{entry.parent.number}({node.number})"
+        return node.number or node.title
+    where = entry.parent.number or entry.parent.title
+    return f"{where}({node.number})" if node.number else f"{where}, text without number"
 
 
 def _next_integer(numbers: list[str]) -> int:

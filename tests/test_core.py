@@ -112,6 +112,7 @@ def test_failed_save_keeps_the_old_file(standard, tmp_path, monkeypatch):
         ({"schema": 999}, "update normia"),
         ({"schema": None}, "missing or wrong"),
         ({"standard": {"surprise": 1}}, "not valid"),
+        ({"standard": []}, "no standard"),
     ],
 )
 def test_wrong_files_are_refused(standard, change, message):
@@ -121,15 +122,16 @@ def test_wrong_files_are_refused(standard, change, message):
 
 
 def test_older_versions_are_translated(standard, monkeypatch):
-    monkeypatch.setattr(storage, "SCHEMA", 2)
+    current = storage.SCHEMA
+    monkeypatch.setattr(storage, "SCHEMA", current + 1)
     monkeypatch.setitem(
         storage.TRANSLATIONS,
-        1,
+        current,
         lambda c: {**c, "standard": {**c["standard"], "edition": "translated"}},
     )
-    content = json.loads(storage.dumps(standard)) | {"schema": 1}
+    content = json.loads(storage.dumps(standard)) | {"schema": current}
     loaded = storage.loads(json.dumps(content))
-    assert loaded.upgraded_from == 1
+    assert loaded.upgraded_from == current
     assert loaded.standard.edition == "translated"
 
 

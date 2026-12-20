@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 1,
+  "schema": 2,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -119,6 +119,49 @@
               }
             ],
             "sections": []
+          }
+        ]
+      }
+    ],
+    "comment_rounds": [
+      {
+        "id": "6fc81098-9341-4e84-b27d-82a4a6e89cfc",
+        "title": "Invented enquiry",
+        "date": "2026-12-20",
+        "comments": [
+          {
+            "id": "3e3f1894-28df-427f-b577-7ab4992229ab",
+            "label": "XA-001",
+            "line": "",
+            "clause": "2.1",
+            "paragraph": "(2)",
+            "kind": "te",
+            "text": "5° is too flat for tiles.",
+            "proposal": "Replace 5° by 10°.",
+            "observations": "(2)\nUse 8°.",
+            "member": "XA",
+            "decision": "partly accepted",
+            "targets": [
+              "2cd91f2f-8ecc-44fb-a372-46640dd7f0a6"
+            ],
+            "place_is_certain": true
+          },
+          {
+            "id": "62ea248a-63e5-46be-adb1-45a7698c87f3",
+            "label": "XB-002",
+            "line": "",
+            "clause": "2.1",
+            "paragraph": "(4)",
+            "kind": "ed",
+            "text": "The sentence is too long.",
+            "proposal": "Split it.",
+            "observations": "See XA-001",
+            "member": "XB",
+            "decision": "to check",
+            "targets": [
+              "8a4526f1-7c45-4d66-826d-820fdbe1c4a4"
+            ],
+            "place_is_certain": false
           }
         ]
       }

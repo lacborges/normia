@@ -1,8 +1,11 @@
 import pytest
 from PySide6.QtWidgets import QMessageBox
+from word_files import make_comments, make_draft
 
 from normia.core import outline, storage
-from normia.core.models import Article, Section, Standard
+from normia.core.comments import View
+from normia.core.importing.word import Changes
+from normia.core.models import Article, Decision, Section, Standard
 from normia.gui.main_window import MainWindow
 
 
@@ -138,3 +141,80 @@ def test_window_starts_empty(qtbot):
     qtbot.addWidget(window)
     assert window.windowTitle() == "Untitled[*] – normia"
     assert isinstance(window._entry.node, Standard)
+
+
+@pytest.fixture
+def imported(qtbot, tmp_path, monkeypatch):
+    make_draft(tmp_path / "draft.docx")
+    make_comments(tmp_path / "comments.docx")
+    monkeypatch.setattr(MainWindow, "_ask_changes", lambda _: Changes.ACCEPTED)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    window = MainWindow()
+    qtbot.addWidget(window, before_close_func=lambda w: w.setWindowModified(False))
+    window.show()
+    window.import_draft_from(tmp_path / "draft.docx")
+    assert not window.comments.isVisible()
+    window.import_comments_from(tmp_path / "comments.docx")
+    return window
+
+
+def labels(window):
+    return [comment.label for comment in window.comments._shown]
+
+
+def test_import_report_leads_to_the_paragraph(imported):
+    assert imported.isWindowModified()
+    assert imported.path is None
+    points = imported.report.list
+    points.itemClicked.emit(points.item(0))
+    assert outline.reference(imported._entry) == "2.1(2)"
+
+
+def test_comments_follow_the_selection(imported):
+    assert imported.comments.isVisible()
+    assert len(labels(imported)) == 6
+    select(imported, "2.1(2)")
+    assert labels(imported) == ["XB-003", "XB-004"]
+    index = imported.tree.view.currentIndex()
+    assert index.siblingAtColumn(1).data() == "2"
+    assert "Too flat." in imported.comments.details.toPlainText()
+
+
+def test_place_a_comment_by_hand(imported):
+    panel = imported.comments
+    panel.view.setCurrentText(View.PLACE_TO_CHECK.value)
+    assert labels(imported) == ["XB-005", "XC-006"]
+    entry = select(imported, "2.1(1)")
+    assert panel.current().label == "XB-005"
+    panel.place_button.click()
+    assert labels(imported) == ["XC-006"]
+    assert panel.current().label == "XC-006"
+    panel.view.setCurrentText(View.ALL.value)
+    assert labels(imported) == ["XB-005"]
+    assert panel.current().targets == [entry.node.id]
+
+
+def test_correct_a_decision(imported):
+    panel = imported.comments
+    select(imported, "2.1(2)")
+    panel.decision.setCurrentIndex(panel.decision.findData(Decision.OPEN))
+    panel.decision.activated.emit(0)
+    assert panel._shown[0].decision is Decision.OPEN
+    assert panel.list.topLevelItem(0).text(3) == "open"
+
+
+def test_comments_are_saved(imported, tmp_path):
+    imported._save_to(tmp_path / "saved.json")
+    assert storage.load(tmp_path / "saved.json").standard == imported.standard
+    imported.new_action.trigger()
+    assert not imported.comments.isVisible()
+
+
+def test_failed_import_keeps_the_document(window, monkeypatch, tmp_path):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: shown.append(a[2]))
+    (tmp_path / "bad.docx").write_bytes(b"no")
+    window.import_draft_from(tmp_path / "bad.docx")
+    window.import_comments_from(tmp_path / "bad.docx")
+    assert len(shown) == 2
+    assert window.standard.code == "XX 1000-1"

@@ -6,6 +6,7 @@ changes, so comments and history stay attached when the text is renumbered.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -47,6 +48,48 @@ class Section(_Model):
     sections: list[Section] = Field(default_factory=list)
 
 
+class Decision(StrEnum):
+    """What the committee decided on a comment."""
+
+    ACCEPTED = "accepted"
+    PARTLY_ACCEPTED = "partly accepted"
+    REFUSED = "refused"
+    OPEN = "open"
+    TO_CHECK = "to check"  # the table does not say it clearly
+
+
+class Comment(_Model):
+    """One row of a committee comment table.
+
+    The first group of fields is the row exactly as written. The second group is how normia
+    understood it, and can be corrected by the user.
+    """
+
+    id: UUID = Field(default_factory=uuid4)
+    label: str = ""  # "GB-004"
+    line: str = ""
+    clause: str = ""
+    paragraph: str = ""
+    kind: str = ""  # "ge", "te", "ed"
+    text: str = ""
+    proposal: str = ""
+    observations: str = ""
+
+    member: str = ""  # "GB"
+    decision: Decision = Decision.TO_CHECK
+    targets: list[UUID] = Field(default_factory=list)  # empty: still to be placed
+    place_is_certain: bool = False
+
+
+class CommentRound(_Model):
+    """One comment table, e.g. all the comments of an enquiry."""
+
+    id: UUID = Field(default_factory=uuid4)
+    title: str = ""
+    date: str = ""
+    comments: list[Comment] = Field(default_factory=list)
+
+
 class Standard(_Model):
     """A complete document, e.g. one Eurocode part or one national annex."""
 
@@ -56,6 +99,7 @@ class Standard(_Model):
     edition: str = ""  # "2023", "prEN 2021-09"
     language: str = "en"
     sections: list[Section] = Field(default_factory=list)
+    comment_rounds: list[CommentRound] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Standard:

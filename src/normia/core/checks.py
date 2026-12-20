@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from uuid import UUID
 
-from normia.core.models import Section, Standard
+from normia.core.models import Article, Section, Standard
 from normia.core.outline import reference, walk
 
 
@@ -16,6 +16,13 @@ class Issue:
     message: str
 
 
+def _may_lack_number(node: Section | Article, parent: Standard | Section) -> bool:
+    """Forewords have a title only, and definitions are a single text below a number."""
+    if isinstance(node, Section):
+        return isinstance(parent, Standard) and bool(node.title)
+    return len(parent.articles) == 1
+
+
 def check_numbering(standard: Standard) -> list[Issue]:
     entries = [entry for entry in walk(standard) if entry.parent is not None]
     uses = Counter(reference(entry) for entry in entries)
@@ -23,6 +30,8 @@ def check_numbering(standard: Standard) -> list[Issue]:
     for entry in entries:
         node, parent, quoted = entry.node, entry.parent, reference(entry)
         is_section = isinstance(node, Section)
+        if not node.number and _may_lack_number(node, parent):
+            continue
         if not node.number:
             what = "Section" if is_section else "Article"
             where = getattr(parent, "number", "") or "the document"

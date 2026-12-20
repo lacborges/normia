@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.14.4",
     "pyside6-essentials>=6.12.1",
+    "python-docx>=1.2.0",
 ]
 
 [project.scripts]
@@ -20,6 +21,7 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 
 [tool.ruff]
 line-length = 100

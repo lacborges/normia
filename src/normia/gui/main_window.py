@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QFileDialog,
     QMainWindow,
     QMenu,
@@ -15,13 +17,19 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
-from normia.core import outline, storage
+from normia.core import comments, outline, storage
 from normia.core.checks import check_numbering
-from normia.core.models import Article, Section, Standard
+from normia.core.importing.comments import import_comments
+from normia.core.importing.draft import Remark, import_draft
+from normia.core.importing.word import Changes, ImportFailed, count_changes, open_word
+from normia.core.models import Article, Decision, Section, Standard
+from normia.gui.comments import CommentsPanel
 from normia.gui.editor import Editor
+from normia.gui.report import ImportReport
 from normia.gui.tree import StandardTree
 
 FILE_FILTER = "normia documents (*.json)"
+WORD_FILTER = "Word documents (*.docx)"
 
 
 class MainWindow(QMainWindow):
@@ -33,13 +41,16 @@ class MainWindow(QMainWindow):
 
         self.tree = StandardTree()
         self.editor = Editor()
+        self.comments = CommentsPanel()
         splitter = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
         splitter.addWidget(self.tree)
         splitter.addWidget(self.editor)
+        splitter.addWidget(self.comments)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([380, 720])
+        splitter.setSizes([380, 560, 460])
         self.setCentralWidget(splitter)
-        self.resize(1100, 720)
+        self.resize(1400, 800)
+        self.report: ImportReport | None = None
 
         self.issues_button = QToolButton(
             autoRaise=True, popupMode=QToolButton.ToolButtonPopupMode.InstantPopup
@@ -53,6 +64,8 @@ class MainWindow(QMainWindow):
         self._create_actions()
         self.tree.selected.connect(self._node_selected)
         self.editor.edited.connect(self._node_edited)
+        self.comments.edited.connect(self._comments_edited)
+        self.comments.node_requested.connect(self.tree.select)
         self._show_document(Standard(), None)
 
     def _create_actions(self) -> None:
@@ -68,6 +81,8 @@ class MainWindow(QMainWindow):
         self.open_action = action("&Open…", self.open_document, keys.Open)
         self.save_action = action("&Save", self.save_document, keys.Save)
         self.save_as_action = action("Save &as…", self.save_document_as, "Ctrl+Shift+S")
+        self.import_draft_action = action("&Draft from Word…", self.import_draft)
+        self.import_comments_action = action("&Comment table from Word…", self.import_comments)
         self.quit_action = action("&Quit", self.close, "Ctrl+Q")
         self.add_article_action = action("Add &article", self.add_article, "Ctrl+Return")
         self.add_section_action = action("Add &section", self.add_section, "Ctrl+Shift+Return")
@@ -81,6 +96,9 @@ class MainWindow(QMainWindow):
         file_menu.addActions([self.new_action, self.open_action])
         file_menu.addSeparator()
         file_menu.addActions([self.save_action, self.save_as_action])
+        file_menu.addSeparator()
+        import_menu = file_menu.addMenu("&Import")
+        import_menu.addActions([self.import_draft_action, self.import_comments_action])
         file_menu.addSeparator()
         file_menu.addAction(self.quit_action)
         structure = [self.add_article_action, self.add_section_action, self.add_subsection_action]
@@ -178,6 +196,101 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         event.setAccepted(self._may_leave_document())
 
+    # --- imports -------------------------------------------------------------------------
+
+    def import_draft(self) -> None:
+        if not self._may_leave_document():
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Import a draft", self._folder(), WORD_FILTER)
+        if name:
+            self.import_draft_from(Path(name))
+
+    def import_draft_from(self, path: Path) -> None:
+        try:
+            changes = Changes.ACCEPTED
+            if count_changes(open_word(path)):
+                changes = self._ask_changes()
+                if changes is None:
+                    return
+            with self._busy():
+                result = import_draft(path, changes)
+        except (OSError, ImportFailed) as error:
+            QMessageBox.critical(self, "Cannot import the draft", f"{path}\n\n{error}")
+            return
+        self._show_document(result.standard, None)
+        self.setWindowModified(True)
+        self._show_report(path.name, result.remarks)
+
+    def _ask_changes(self) -> Changes | None:
+        box = QMessageBox(self)
+        box.setWindowTitle("Tracked changes")
+        box.setText("This draft contains tracked changes. Which text do you want to import?")
+        box.setInformativeText(
+            "Comments usually refer to the text as it was sent, which can be the one before the "
+            "changes."
+        )
+        role = QMessageBox.ButtonRole.AcceptRole
+        before = box.addButton("Before the changes", role)
+        after = box.addButton("With the changes", role)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return {before: Changes.ORIGINAL, after: Changes.ACCEPTED}.get(box.clickedButton())
+
+    def import_comments(self) -> None:
+        if not self.standard.sections:
+            QMessageBox.information(
+                self, "Import comments", "First open or import the draft that was commented on."
+            )
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Import comments", self._folder(), WORD_FILTER)
+        if name:
+            self.import_comments_from(Path(name))
+
+    def import_comments_from(self, path: Path) -> None:
+        try:
+            with self._busy():
+                added = import_comments(path, self.standard)
+        except (OSError, ImportFailed) as error:
+            QMessageBox.critical(self, "Cannot import the comments", f"{path}\n\n{error}")
+            return
+        if any(existing.title == added.title for existing in self.standard.comment_rounds):
+            answer = QMessageBox.question(
+                self, "Import comments", f"{added.title} is already here. Add it a second time?"
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.standard.comment_rounds.append(added)
+        self.tree.select(self.standard.id)
+        self._comments_edited()
+        total = len(added.comments)
+        exact = sum(comment.place_is_certain for comment in added.comments)
+        unclear = sum(c.decision is Decision.TO_CHECK for c in added.comments)
+        QMessageBox.information(
+            self,
+            "Comments imported",
+            f"{total} comments were imported.\n\n"
+            f"Placed exactly: {exact}\n"
+            f"Place to check: {total - exact}\n"
+            f"Decision to check: {unclear}",
+        )
+
+    def _show_report(self, name: str, remarks: list[Remark]) -> None:
+        self.report = ImportReport(name, remarks, self)
+        self.report.node_requested.connect(self._select_if_present)
+        self.report.show()
+
+    def _select_if_present(self, node_id) -> None:
+        if any(entry.node.id == node_id for entry in outline.walk(self.standard)):
+            self.tree.select(node_id)
+
+    @contextmanager
+    def _busy(self):
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            yield
+        finally:
+            QApplication.restoreOverrideCursor()
+
     # --- structure -----------------------------------------------------------------------
 
     def _current_section(self) -> Section | None:
@@ -225,11 +338,13 @@ class MainWindow(QMainWindow):
         )
         if answer == QMessageBox.StandardButton.Yes:
             outline.remove(entry)
+            comments.release_lost_places(self.standard)
             self._structure_changed(entry.parent.id)
 
     def _structure_changed(self, select) -> None:
         self.setWindowModified(True)
         self.tree.show_standard(self.standard, select)
+        self._show_comments()
         self.check()
 
     # --- display -------------------------------------------------------------------------
@@ -237,7 +352,11 @@ class MainWindow(QMainWindow):
     def _show_document(self, standard: Standard, path: Path | None) -> None:
         self.standard = standard
         self.path = path
+        if self.report is not None:
+            self.report.close()
+            self.report = None
         self.tree.show_standard(standard, standard.id, fresh=True)
+        self._show_comments()
         self.setWindowModified(False)
         self.statusBar().clearMessage()
         self._update_title()
@@ -250,12 +369,22 @@ class MainWindow(QMainWindow):
         self._entry = entry
         if not same:  # reloading the form would lose the cursor and its undo history
             self.editor.show_entry(entry)
+        self.comments.show_entry(self.standard, entry)
         section = self._current_section()
         self.add_article_action.setEnabled(section is not None)
         self.add_subsection_action.setEnabled(section is not None)
         self.delete_action.setEnabled(entry is not None and entry.parent is not None)
         self.up_action.setEnabled(entry is not None and outline.can_move(entry, -1))
         self.down_action.setEnabled(entry is not None and outline.can_move(entry, 1))
+
+    def _show_comments(self) -> None:
+        self.comments.setVisible(bool(self.standard.comment_rounds))
+        self.tree.show_counts(comments.count_comments(self.standard))
+        self.comments.refresh()
+
+    def _comments_edited(self) -> None:
+        self.setWindowModified(True)
+        self._show_comments()
 
     def _node_edited(self) -> None:
         self.setWindowModified(True)
