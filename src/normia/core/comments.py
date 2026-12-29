@@ -255,6 +255,7 @@ def update_round(standard: Standard, group: CommentRound, copy: CommentRound) ->
             mine.decision = other.decision
             mine.observations = other.observations
     group.comments.extend(update.added)
+    group.sources = [*group.sources, *copy.sources]
     copy.give_pictures(standard)
     if not is_older:
         group.title, group.date, group.saved = copy.title, copy.date, copy.saved

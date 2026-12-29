@@ -200,6 +200,11 @@ class CommentsPanel(QWidget):
                 text = node_text(entry.node)
                 text = text if len(text) <= EXCERPT else text[:EXCERPT].rstrip() + " …"
                 parts.append((f"Text commented on, {reference(entry)} at that time", text))
+        rounds = self._standard.comment_rounds
+        group = next((g for g in rounds if any(c is comment for c in g.comments)), None)
+        if group is not None:
+            files = ", ".join(s.file for s in group.sources) or "not recorded"
+            parts.append(("From the table", f"{group.title} – file: {files}"))
         pictures, widest = self._standard.pictures, self.details.widest()
         html = ""
         for title, text in parts:

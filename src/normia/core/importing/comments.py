@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 from normia.core.importing.pdf_table import PdfTables, read_tables
+from normia.core.importing.source import describe
 from normia.core.importing.word import Changes, ImportFailed, Table, open_word, read_word
 from normia.core.models import Article, Comment, CommentRound, Decision, Section, Standard
 from normia.core.outline import walk
@@ -245,7 +246,9 @@ def read_comments(path: Path) -> CommentRound:
         table = read_tables(path, COLUMNS)
         date = re.search(r"\d{4}-\d\d-\d\d", table.beside)
         saved = table.saved or (date[0] if date else "")
-        return _round(path.stem, date[0] if date else "", saved, _comment_rows(table))
+        result = _round(path.stem, date[0] if date else "", saved, _comment_rows(table))
+        result.sources = [describe(path, "PDF comment table", saved)]
+        return result
     word = read_word(path, Changes.ACCEPTED)
     rows = [
         row
@@ -263,6 +266,7 @@ def read_comments(path: Path) -> CommentRound:
             date = found[0]
             break
     result = _round(path.stem, date, word.saved, rows)
+    result.sources = [describe(path, "Word comment table", word.saved)]
     result.take_pictures(word.pictures)
     return result
 

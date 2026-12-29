@@ -40,7 +40,8 @@ src/normia/core/      models, tree operations, comments, baselines (versions), a
                       later: exports, sync
 src/normia/core/importing/
                       word.py (what Word shows), draft.py (tree), comments.py (comment tables),
-                      batch.py (several files at once), metafile.py (WMF and EMF drawings to SVG)
+                      batch.py (several files at once), metafile.py (WMF and EMF drawings to SVG),
+                      source.py (where an import came from, finding the file again)
 src/normia/manual/    user manual (manual.md, opened with F1) and its pictures
 src/normia/fonts/     Liberation Sans for the PDF export, with its own licence (SIL OFL)
 src/normia/gui/       PySide6: main window, tree, editor, comments, versions, observations, national annexes

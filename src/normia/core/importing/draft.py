@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import UUID
 
 from normia.core.annexes import find_open_points
+from normia.core.importing.source import describe
 from normia.core.importing.word import Changes, Paragraph, Table, read_word
 from normia.core.models import Article, Section, Standard
 from normia.core.outline import reference, walk
@@ -65,6 +66,12 @@ def import_draft(path: Path, changes: Changes = Changes.ACCEPTED) -> ImportedDra
     if word.unknown_symbols:
         codes = ", ".join(sorted(word.unknown_symbols))
         result.remarks.append(Remark(None, f"Unknown symbols were replaced by �: {codes}"))
+    options = ""
+    if word.tracked_changes:
+        side = "before" if changes is Changes.ORIGINAL else "with"
+        options = f"Text {side} its {word.tracked_changes} tracked changes"
+    result.standard.source = describe(path, "Word draft", word.saved, options)
+    result.standard.source.remarks = [remark.message for remark in result.remarks]
     return result
 
 

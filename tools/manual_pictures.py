@@ -32,6 +32,7 @@ def main() -> None:
     from normia.gui.import_dialog import ImportDialog
     from normia.gui.main_window import MainWindow
     from normia.gui.observations import ProposalDialog
+    from normia.gui.sources import SourcesDialog
     from normia.gui.theme import apply_theme
 
     app = QApplication([])
@@ -103,6 +104,13 @@ def main() -> None:
     proposal.show()
     save(proposal, "proposal")
     proposal.close()
+
+    sources = SourcesDialog(window.standard, str(work), window)
+    sources.resize(900, 440)
+    sources.list.setCurrentItem(sources.list.topLevelItem(2))
+    sources.show()
+    save(sources, "sources")
+    sources.close()
 
     export = ExportDialog(window.standard, window)
     export.show()

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from normia.core.baselines import Change, ChangeKind, changes, history
 from normia.core.drafting import reasons, set_cause
+from normia.core.importing.source import summary as source_summary
 from normia.core.markup import plain_text
 from normia.core.models import Baseline, Standard
 from normia.gui.reasons import ReasonsDialog
@@ -62,6 +63,10 @@ class HistoryPanel(QWidget):
         form = QFormLayout()
         form.addRow("Name", self.name)
         form.addRow("Note", self.note)
+        self.source = QLabel(wordWrap=True)
+        self.source.setTextFormat(Qt.TextFormat.PlainText)
+        self.source.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        form.addRow("Source", self.source)
         self.changes_title = QLabel()
         self.changes_title.setTextFormat(Qt.TextFormat.PlainText)
         self.changes = self._tree(["Change", "Reasons", "Place", "Text"])
@@ -143,6 +148,7 @@ class HistoryPanel(QWidget):
         version, before = self.current()
         self.name.setText(version.title if version else self._standard.version)
         self.note.setText(version.note if version else self._standard.version_note)
+        self.source.setText(source_summary(version.source if version else self._standard.source))
         self.report_button.setEnabled(before is not None)
         self._changes = changes(self._standard, version, before) if before else []
         since = f"Changes since {before.title}" if before else "The first version has no changes"

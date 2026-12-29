@@ -11,6 +11,7 @@ from normia.core import outline, storage
 from normia.core.comments import View
 from normia.core.drafting import reasons
 from normia.core.exports import ExportOptions
+from normia.core.importing.source import fingerprint
 from normia.core.importing.word import Changes
 from normia.core.models import (
     Article,
@@ -36,6 +37,7 @@ from normia.gui.observations import ProposalDialog
 from normia.gui.reasons import ReasonsDialog
 from normia.gui.richtext import picture_png
 from normia.gui.selftest import run_self_test
+from normia.gui.sources import SourcesDialog
 from normia.gui.theme import is_dark
 
 
@@ -822,3 +824,28 @@ def _all_actions(menu):
             yield from _all_actions(item.menu())
         else:
             yield menu.title().replace("&", ""), item.text().replace("&", "")
+
+
+def test_sources_of_the_document(window, tmp_path, monkeypatch):
+    monkeypatch.setattr(MainWindow, "_ask_changes", lambda _: Changes.ACCEPTED)
+    make_draft(tmp_path / "draft.docx")
+    window.import_draft_from(tmp_path / "draft.docx")
+    window.centre.setCurrentWidget(window.history)
+    assert window.history.source.text().startswith("draft.docx (Word draft")
+    dialog = SourcesDialog(window.standard, str(tmp_path))
+    assert dialog.list.topLevelItem(0).text(1) == "draft.docx"
+    assert "Fingerprint (SHA-256): " + fingerprint(tmp_path / "draft.docx") in (
+        dialog.details.toPlainText()
+    )
+    folder = tmp_path / "elsewhere"
+    folder.mkdir()
+    (folder / "renamed.docx").write_bytes((tmp_path / "draft.docx").read_bytes())
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    assert dialog.find(folder) == [folder / "renamed.docx"]
+
+
+def test_a_document_without_sources(window):
+    dialog = SourcesDialog(window.standard, "")
+    assert dialog.list.topLevelItem(0).text(1) == "not recorded"
+    assert not dialog.find_button.isEnabled()
+    assert "Import it again" in dialog.details.toPlainText()

@@ -1,6 +1,6 @@
 {
   "kind": "normia.standard",
-  "schema": 7,
+  "schema": 8,
   "standard": {
     "id": "4b63b724-4dce-4eca-af4c-704b758d07df",
     "code": "XX 1000-1",
@@ -10,6 +10,19 @@
     "version": "Second draft",
     "version_date": "2026-12-20",
     "version_note": "Formula for the snow load",
+    "source": {
+      "file": "Shed_standard_second_draft.docx",
+      "kind": "Word draft",
+      "saved": "2026-12-20 09:00",
+      "size": 48213,
+      "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "imported": "2026-12-30 10:15",
+      "normia": "0.1.0",
+      "options": "Text with its 3 tracked changes",
+      "remarks": [
+        "2.1(1): compare with the source"
+      ]
+    },
     "sections": [
       {
         "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
@@ -144,6 +157,17 @@
         "title": "First draft",
         "date": "2026-06-01",
         "note": "Text of the first meeting",
+        "source": {
+          "file": "Shed_standard_first_draft.docx",
+          "kind": "Word draft",
+          "saved": "2026-12-01 08:00",
+          "size": 48213,
+          "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+          "imported": "2026-12-30 10:15",
+          "normia": "0.1.0",
+          "options": "",
+          "remarks": []
+        },
         "sections": [
           {
             "id": "1abea3f6-c3a9-4bc9-aaf6-7cb79d9679a1",
@@ -255,6 +279,30 @@
             ],
             "place_is_certain": false,
             "history": []
+          }
+        ],
+        "sources": [
+          {
+            "file": "Invented_enquiry_comments.pdf",
+            "kind": "PDF comment table",
+            "saved": "2026-12-10 12:00",
+            "size": 48213,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "imported": "2026-12-30 10:15",
+            "normia": "0.1.0",
+            "options": "",
+            "remarks": []
+          },
+          {
+            "file": "Invented_enquiry_comments_answered.docx",
+            "kind": "Word comment table",
+            "saved": "2026-12-15 16:30",
+            "size": 48213,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "imported": "2026-12-30 10:15",
+            "normia": "0.1.0",
+            "options": "",
+            "remarks": []
           }
         ]
       }

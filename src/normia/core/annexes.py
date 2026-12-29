@@ -179,6 +179,7 @@ def copy_for_country(standard: Standard, annex: NationalAnnex) -> Standard:
     copy.observations = []
     copy.causes = []
     copy.version_note = ""
+    copy.source = None  # the files of the committee are not the country's concern
     copy.national_annexes = [a for a in copy.national_annexes if a.id == annex.id]
     for entry in walk(copy):
         if isinstance(entry.node, Article):

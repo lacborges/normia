@@ -38,16 +38,16 @@ Roles are given per project: the same person can be convenor of one and member o
 
 ## 3. Data model
 
-### 3.1 Built (file format version 7)
+### 3.1 Built (file format version 8)
 
 ```
 Standard   id, code, title, edition, language, sections, baselines, comment_rounds,
-│            version, version_date, version_note, observations (section 6),
+│            version, version_date, version_note, source, observations (section 6),
 │            national_annexes (section 3.3), causes (section 6.1), pictures
 ├ Section  id, number, title, articles, sections
 │ └ Article  id, number, title, body, notes, rationale, tags
-├ Baseline  id, title, date, note, sections (an earlier version, kept as it was)
-└ CommentRound  id, title, date, saved, baseline_id, comments
+├ Baseline  id, title, date, note, source, sections (an earlier version, kept as it was)
+└ CommentRound  id, title, date, saved, baseline_id, comments, sources (one per copy imported)
   └ Comment  the row as written: label, line, clause, paragraph, kind, text, proposal, observations
              as understood: member, decision, targets, place_is_certain, history
 ```
@@ -60,6 +60,11 @@ Standard   id, code, title, edition, language, sections, baselines, comment_roun
 - Pictures are stored once inside the document as PNG, JPEG or SVG. The text refers to them as
   `![Picture](picture:key)`. Pictures that no text uses are not written to the file.
 - `notes` are the NOTES published with the paragraph. `rationale` is background and is not published.
+- A **Source** records the file a text or a table was imported from: name (never the folder), kind, date last
+  saved, size, SHA-256 fingerprint, date of the import, version of normia, choices (such as the side of the
+  tracked changes) and what the import reported. The file itself is not stored. "Find the file in a folder"
+  searches a folder and its subfolders by fingerprint, so a renamed file is found too. Sources are left out of
+  the file sent to a country.
 - `id` is permanent. Numbers are labels and can be changed, duplicated or missing; normia reports such
   numbering issues without blocking the work.
 
@@ -462,4 +467,5 @@ Windows and macOS warn the user at the first start. Signing needs a paid certifi
 | 2026-12-20 | Importing a newer draft keeps the former text as a version with its changes, like a commit in git |
 | 2026-12-20 | Undo keeps earlier states of the whole document, so that it covers every function |
 | 2026-12-20 | Possible reasons of a change are only proposed; the user confirms them |
+| 2026-12-30 | Every import records its source file, by name and fingerprint; folders and the file itself are not kept |
 | 2026-12-29 | The user manual is in English, ships inside the application, and covers only what is built |

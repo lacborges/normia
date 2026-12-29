@@ -93,6 +93,24 @@ class Comment(_Model):
     history: list[EarlierDecision] = Field(default_factory=list)  # oldest first
 
 
+class Source(_Model):
+    """Where an imported text or comment table came from.
+
+    The folder is not kept: it shows the names of one computer, means nothing on another, and
+    travels with every copy of the document. The fingerprint finds the file again anywhere.
+    """
+
+    file: str = ""  # the name of the file, without its folder
+    kind: str = ""  # "Word draft", "Word comment table", "PDF comment table"
+    saved: str = ""  # when the file was last saved, as the file says
+    size: int = 0  # in bytes
+    sha256: str = ""  # fingerprint of the content
+    imported: str = ""  # when it was imported
+    normia: str = ""  # the version of normia that imported it
+    options: str = ""  # choices made for the import, such as the text before the changes
+    remarks: list[str] = Field(default_factory=list)  # what the import reported
+
+
 class CommentRound(_Model):
     """One comment table, e.g. all the comments of an enquiry."""
 
@@ -102,6 +120,7 @@ class CommentRound(_Model):
     saved: str = ""  # when the latest imported copy was last saved, orders the copies
     baseline_id: UUID | None = None  # the earlier draft commented on, None for the current text
     comments: list[Comment] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)  # each copy of the table, in import order
     # Only between the import of a table and adding it to a standard, never in a file.
     _pictures: dict[str, Picture] = PrivateAttr(default_factory=dict)
 
@@ -227,6 +246,7 @@ class Baseline(_Model):
     title: str = ""
     date: str = ""
     note: str = ""  # what this version is about
+    source: Source | None = None  # the file it was imported from, if any
     sections: list[Section] = Field(default_factory=list)
 
 
@@ -242,6 +262,7 @@ class Standard(_Model):
     version: str = ""
     version_date: str = ""
     version_note: str = ""
+    source: Source | None = None  # the file the current text was imported from, if any
     sections: list[Section] = Field(default_factory=list)
     baselines: list[Baseline] = Field(default_factory=list)  # oldest first
     comment_rounds: list[CommentRound] = Field(default_factory=list)

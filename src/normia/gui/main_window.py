@@ -84,6 +84,7 @@ from normia.gui.observations import ObservationsPanel, today
 from normia.gui.overview import OverviewPanel
 from normia.gui.report import ImportReport
 from normia.gui.richtext import Preview, picture_png
+from normia.gui.sources import SourcesDialog
 from normia.gui.start import StartPage
 from normia.gui.theme import apply_theme, icon
 from normia.gui.tree import StandardTree
@@ -211,6 +212,7 @@ class MainWindow(QMainWindow):
         self.import_newer_action = action("&Newer version from Word…", self.import_newer)
         self.save_version_action = action("Save as a &version…", self.save_version)
         self.import_earlier_action = action("&Earlier draft from Word…", self.import_earlier)
+        self.sources_action = action("Sources of this &document…", self.show_sources)
         self.import_comments_action = action(
             "&Comment table from Word or PDF…", self.import_comments
         )
@@ -249,6 +251,7 @@ class MainWindow(QMainWindow):
                 self.import_comments_action,
             ]
         )
+        file_menu.addAction(self.sources_action)
         file_menu.addSeparator()
         file_menu.addAction(self.export_action)
         file_menu.addSeparator()
@@ -374,6 +377,9 @@ class MainWindow(QMainWindow):
     def show_start(self) -> None:
         self.start.show_recent(self.settings.recent)
         self.pages.setCurrentWidget(self.start)
+
+    def show_sources(self) -> None:
+        SourcesDialog(self.standard, self._folder(), self).exec()
 
     def show_manual(self) -> None:
         if self.manual is None:

@@ -189,7 +189,7 @@ def add_earlier_draft(standard: Standard, draft: Standard, title: str, date: str
     position = next((i for i, b in enumerate(baselines) if b.date > date), len(baselines))
     order = [*baselines[position:], None, *reversed(baselines[:position])]
     matches, without = _recognise(draft, [as_standard(standard, b) for b in order])
-    baseline = Baseline(title=title, date=date, sections=draft.sections)
+    baseline = Baseline(title=title, date=date, source=draft.source, sections=draft.sections)
     standard.pictures = {**draft.pictures, **standard.pictures}
     standard.baselines = [*baselines[:position], baseline, *baselines[position:]]
     return Comparison(baseline, matches, without)
@@ -197,7 +197,11 @@ def add_earlier_draft(standard: Standard, draft: Standard, title: str, date: str
 
 def _keep_current(standard: Standard, title: str, sections: list[Section]) -> Baseline:
     baseline = Baseline(
-        title=title, date=standard.version_date, note=standard.version_note, sections=sections
+        title=title,
+        date=standard.version_date,
+        note=standard.version_note,
+        source=standard.source.model_copy(deep=True) if standard.source else None,
+        sections=sections,
     )
     standard.baselines = [*standard.baselines, baseline]
     for group in standard.comment_rounds:
@@ -238,6 +242,7 @@ def add_newer_version(
             node.national_choice = node.national_choice or old.national_choice
     baseline = _keep_current(standard, previous_title, standard.sections)
     standard.sections = draft.sections
+    standard.source = draft.source
     standard.pictures = {**draft.pictures, **standard.pictures}
     standard.title = draft.title or standard.title
     standard.version, standard.version_date, standard.version_note = title, date, ""

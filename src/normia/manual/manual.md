@@ -279,7 +279,8 @@ Below the list you see the selected comment in full:
 
 - the proposed change and the observations of the secretariat;
 - the place as it was written;
-- the earlier decisions.
+- the earlier decisions;
+- the table and the file it came from.
 
 If the comment is about an earlier draft, the passage it was written on is shown too.
 
@@ -335,6 +336,32 @@ the comments made on that paragraph, and you tick the right ones. A comment then
 
 If normia matched two paragraphs that are not really the same, use **Not the same paragraph** to separate
 them.
+
+### Where each text came from
+
+Every import records the file it came from. This applies to the current text, each version and each copy
+of a comment table. The **Source** line in the Versions tab shows it, and
+**File › Sources of this document…** lists all of them.
+
+![The sources of a document](sources.png)
+
+For each file normia records:
+
+- its name, the date it was last saved and its size;
+- its **fingerprint**: a long code computed from the content of the file, which is the same only for the
+  very same file;
+- when it was imported and by which version of normia;
+- the choices made, such as the text before the tracked changes;
+- what the import reported.
+
+Only the name of the file is kept, not its folder, because folder names belong to one computer and would
+travel with every copy of the document. The file itself is not copied into the document.
+
+To find the file again, select it and click **Find the file in a folder…**, then choose a folder. normia
+looks in that folder and all its subfolders for the file with the same fingerprint, even if it was renamed.
+
+Parts imported before normia recorded the sources show **not recorded**. Import them again to record their
+source.
 
 ## 8. Observations and proposed texts
 
@@ -443,7 +470,8 @@ version, the choice is marked **to check** and the changes are shown. When the c
 ### Work with a country
 
 - **Send an annex to its country…** writes a normia file with the text of the standard and that one annex.
-  Comments, observations, rationale, tags, earlier versions and the other countries are left out.
+  Comments, observations, rationale, tags, earlier versions, the sources and the other countries are left
+  out.
 - **Take a returned annex…** reads the file the country sends back. normia shows what is different, and takes
   it over after you confirm.
 - **Annex in Word…** writes the annex of one country. **Overview of the countries in Word…** writes the table
