@@ -6,7 +6,7 @@ keep the reasons behind the text, and follow its evolution.
 Early version: it imports Word drafts with their formulas, tables and pictures, and committee comment tables.
 It shows each comment beside its paragraph, keeps every version with its changes, records observations
 with proposed texts, links the national annexes to the standard, exports to Word, PDF and Markdown, and saves
-everything in one JSON file. Exports, PDF imports and shared projects are planned, see
+everything in one JSON file. Importing drafts from PDF and shared projects are planned, see
 [SPEC.md](SPEC.md).
 
 ## Install
@@ -20,6 +20,10 @@ They are not signed yet, so the system warns at the first start:
 - **Windows:** choose **More info**, then **Run anyway**.
 - **macOS:** try to open normia once, then go to **System Settings > Privacy & Security** and choose
   **Open Anyway**.
+
+## Manual
+
+The [user manual](src/normia/manual/manual.md) explains every function. In normia, press **F1**.
 
 ## Try it from the source code
 

@@ -14,6 +14,7 @@ from normia.core.importing.pdf_table import read_tables
 from normia.core.models import Article, Section, Standard
 from normia.core.pdf import write_pdf
 from normia.gui.main_window import MainWindow
+from normia.gui.manual import ManualWindow
 from normia.gui.richtext import picture_png
 
 BODY = (
@@ -51,6 +52,8 @@ def run_self_test(folder: Path) -> int:
         QApplication.processEvents()
         if not window.grab().save(str(folder / "window.png")):
             raise RuntimeError("the window could not be drawn")
+        if not ManualWindow(window).headings():
+            raise RuntimeError("the user manual is missing")
         window.close()
         result = "OK"
     except Exception:

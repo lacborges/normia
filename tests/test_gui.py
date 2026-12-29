@@ -1,4 +1,5 @@
 import base64
+import re
 
 import pytest
 from PySide6.QtCore import Qt, QUrl
@@ -30,6 +31,7 @@ from normia.gui.annexes import AnnexDialog
 from normia.gui.export_dialog import ExportDialog
 from normia.gui.import_dialog import ImportDialog
 from normia.gui.main_window import MainWindow
+from normia.gui.manual import manual_path
 from normia.gui.observations import ProposalDialog
 from normia.gui.reasons import ReasonsDialog
 from normia.gui.richtext import picture_png
@@ -781,3 +783,42 @@ def test_about(window):
     text = " ".join(label.text() for label in AboutDialog(window).findChildren(QLabel))
     assert f"normia {normia_version()}" in text
     assert normia_version()[0].isdigit()
+
+
+def test_user_manual(window):
+    window.manual_action.trigger()
+    manual = window.manual
+    assert manual.isVisible()
+    headings = manual.headings()
+    assert headings[0] == "1. Words used in normia" and len(headings) > 20
+    window.manual_action.trigger()
+    assert window.manual is manual  # one window, brought to the front
+    manual.search.setText("Put into the text")
+    assert manual.find_next()
+    manual.search.setText("no such words in the manual")
+    assert not manual.find_next()
+
+
+def test_the_manual_names_what_the_window_has(window):
+    """Every picture exists, and every menu the manual quotes is in the window."""
+    text = manual_path().read_text(encoding="utf-8")
+    folder = manual_path().parent
+    pictures = re.findall(r"!\[[^]]*\]\(([\w.]+\.png)\)", text)
+    assert pictures and all((folder / name).is_file() for name in pictures)
+    unused = {p.name for p in folder.glob("*.png")} - set(pictures)
+    assert not unused
+    menus = {pair for a in window.menuBar().actions() for pair in _all_actions(a.menu())}
+    for top, item in re.findall(r"\*\*([A-Z][\w ]+) › ([^*]+?)\*\*", text):
+        if top in ("System Settings",):
+            continue
+        path = item.split(" › ")
+        assert (top if len(path) == 1 else path[-2], path[-1]) in menus, (top, item)
+
+
+def _all_actions(menu):
+    """(title of the menu, text of the item), also in submenus."""
+    for item in menu.actions():
+        if item.menu():
+            yield from _all_actions(item.menu())
+        else:
+            yield menu.title().replace("&", ""), item.text().replace("&", "")

@@ -79,6 +79,7 @@ from normia.gui.export_dialog import ExportDialog
 from normia.gui.history import HistoryPanel
 from normia.gui.import_dialog import ImportDialog
 from normia.gui.layout import allow_narrow
+from normia.gui.manual import ManualWindow
 from normia.gui.observations import ObservationsPanel, today
 from normia.gui.overview import OverviewPanel
 from normia.gui.report import ImportReport
@@ -145,6 +146,7 @@ class MainWindow(QMainWindow):
         self.settings = load_settings()
         self._restore_layout()
         self.report: ImportReport | None = None
+        self.manual: ManualWindow | None = None
 
         self.issues_button = QToolButton(
             autoRaise=True, popupMode=QToolButton.ToolButtonPopupMode.InstantPopup
@@ -314,6 +316,8 @@ class MainWindow(QMainWindow):
             else:
                 annex_menu.addSeparator()
         help_menu = self.menuBar().addMenu("&Help")
+        self.manual_action = action("&User manual", self.show_manual, keys.HelpContents)
+        help_menu.addAction(self.manual_action)
         help_menu.addAction(action("&About normia", lambda: AboutDialog(self).exec()))
         self.tree.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.tree.view.addActions(
@@ -370,6 +374,13 @@ class MainWindow(QMainWindow):
     def show_start(self) -> None:
         self.start.show_recent(self.settings.recent)
         self.pages.setCurrentWidget(self.start)
+
+    def show_manual(self) -> None:
+        if self.manual is None:
+            self.manual = ManualWindow(self)
+        self.manual.show()
+        self.manual.raise_()
+        self.manual.activateWindow()
 
     def set_theme(self, theme: str) -> None:
         self.settings.theme = theme

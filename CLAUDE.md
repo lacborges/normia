@@ -41,12 +41,14 @@ src/normia/core/      models, tree operations, comments, baselines (versions), a
 src/normia/core/importing/
                       word.py (what Word shows), draft.py (tree), comments.py (comment tables),
                       batch.py (several files at once), metafile.py (WMF and EMF drawings to SVG)
+src/normia/manual/    user manual (manual.md, opened with F1) and its pictures
 src/normia/fonts/     Liberation Sans for the PDF export, with its own licence (SIL OFL)
 src/normia/gui/       PySide6: main window, tree, editor, comments, versions, observations, national annexes
 tests/                test_core.py, test_import.py, test_baselines.py, test_markup.py,
                       test_observations.py, test_annexes.py, test_session.py, test_drafting.py,
                       test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
+tools/                manual_pictures.py (pictures of the manual, from the invented example)
 examples/             invented documents only
 references/           local copies of real standards, ignored by git
 ```
@@ -96,6 +98,9 @@ references/           local copies of real standards, ignored by git
 10. **Colours and icons** come from `gui/theme.py`, so that the light and the dark theme both work.
 11. **Settings** are for this computer only and never hold content of a document. Tests use their own folder.
 12. **Tests.** Every feature and every bug fix comes with a test.
+13. **Manual.** When a change alters what the user sees or does, update `src/normia/manual/manual.md` in the
+    same change, and run `uv run python tools/manual_pictures.py` if the window changed. Plain English, only
+    what is built, pictures only of invented documents.
 
 # Build and release
 

@@ -387,6 +387,9 @@ Built:
 - Light and dark theme, or as the system. The window remembers its size, its columns and the theme.
 - A state is never shown by a colour alone: its name is always written beside it.
 - Protection against losing unsaved changes.
+- **User manual** (F1, Help menu): a Markdown file in the package with its own window, contents and search.
+  Its pictures are taken from the invented example by `tools/manual_pictures.py`. A test checks that every
+  menu the manual names exists.
 
 Planned: warning when the file was changed by someone else, keyboard shortcuts for all panels, and other
 languages of the interface (French first).
@@ -459,3 +462,4 @@ Windows and macOS warn the user at the first start. Signing needs a paid certifi
 | 2026-12-20 | Importing a newer draft keeps the former text as a version with its changes, like a commit in git |
 | 2026-12-20 | Undo keeps earlier states of the whole document, so that it covers every function |
 | 2026-12-20 | Possible reasons of a change are only proposed; the user confirms them |
+| 2026-12-29 | The user manual is in English, ships inside the application, and covers only what is built |
