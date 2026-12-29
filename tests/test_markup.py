@@ -184,3 +184,34 @@ def test_emf_drawing():
 def test_damaged_drawings():
     with pytest.raises(MetafileError):
         to_svg(b"\xd7\xcd\xc6\x9a" + bytes(10))
+
+
+def _font(face: bytes, charset: int, height: int = -100) -> bytes:
+    font = struct.pack("<5h", height, 0, 0, 0, 400) + bytes([0, 0, 0, charset, 0, 0, 0, 0])
+    font += face + b"\0"
+    return font + b"\0" * (len(font) % 2)
+
+
+def test_formula_drawn_by_an_old_formula_editor():
+    """Equation Editor writes Greek letters in the Greek character set, the dot of a time
+    derivative with the font MT Extra, and places several letters with one command."""
+    advances = struct.pack("<3h", 300, 100, 50)
+    data = wmf(
+        (0x020B, 0, 0),
+        (0x020C, 100, 1000),
+        (0x02FB, _font(b"Times New Roman", 161)),
+        (0x012D, 0),
+        (0x0A32, 50, 0, 3, 0, b"\xc4ln\0" + advances),  # Δ, then l and n far to the right
+        (0x02FB, _font(b"Symbol", 0)),
+        (0x012D, 1),
+        (0x0A32, 50, 500, 2, 0, b"\xe6e"),  # a piece of a large bracket, ε
+        (0x02FB, _font(b"MT Extra", 2)),
+        (0x012D, 2),
+        (0x0A32, 20, 600, 2, 0, b"&!"),  # the dot above ε, and a sign that is not known
+    )
+    drawing = to_svg(data)
+    assert '<text x="0.00 300.00 400.00" ' in drawing.svg
+    assert ">Δln</text>" in drawing.svg
+    assert ">⎛ε</text>" in drawing.svg
+    assert ">˙</text>" in drawing.svg
+    assert drawing.ignored == {"sign 0x21 of the font MT Extra"}

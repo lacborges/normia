@@ -127,6 +127,10 @@ Known difficulties:
 - Headings become sections and numbered paragraphs become articles, with both typed and generated numbers.
 - The user chooses the text before or with the tracked changes.
 - Indices, Greek symbols and Word formulas become LaTeX; tables become Markdown.
+- Formulas of the old Equation Editor and MathType are kept as the drawing Word stores with them (WMF or EMF),
+  converted to SVG. Letters keep the place given to each of them, Greek letters are read in their own character
+  set, and the signs of the fonts Symbol and MT Extra are translated. Signs of MT Extra whose meaning is not
+  certain are left out and reported, so that the formula is compared with the source.
 - Text without a number, such as the foreword or a definition, becomes one article without a number.
 - Doubtful paragraphs get the tag `import-check` and are listed in a report that leads to each of them.
 - Checked on the five pilot drafts, before and with their changes: no text is lost.

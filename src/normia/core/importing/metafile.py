@@ -16,7 +16,7 @@ from html import escape
 
 from PIL import Image
 
-from normia.core.importing.symbols import symbol_text
+from normia.core.importing.symbols import CODE_PAGES, mt_extra_text, symbol_text
 
 WIDTH = 1000  # of the SVG drawing, in its own units
 
@@ -51,6 +51,17 @@ class _Font:
     italic: bool = False
     angle: float = 0
     symbol: bool = False
+    charset: int = 0
+
+    @property
+    def extra(self) -> bool:
+        return self.face.casefold() == "mt extra"
+
+    def decode(self, data: bytes) -> str:
+        """The characters of a WMF text, in the character set of the font."""
+        if self.symbol or self.extra:
+            return data.decode("latin-1")
+        return data.decode(CODE_PAGES.get(self.charset, "cp1252"), "replace")
 
 
 @dataclass
@@ -181,16 +192,40 @@ class _Canvas:
         arc = f"A{rx:.2f} {ry:.2f} 0 1 0"
         self.path(f"M{x:.2f} {y:.2f} {arc} {x + 2 * rx:.2f} {y:.2f} {arc} {x:.2f} {y:.2f} Z", True)
 
-    def text(self, text: str, x: float, y: float) -> None:
+    def text(self, text: str, x: float, y: float, advances: tuple = ()) -> None:
+        """``advances`` are the distances from each character to the next one.
+
+        Formula editors give them, and place several letters far apart with one command.
+        """
         state = self.state
         font = state.font
         if state.align & 1:
             x, y = state.at
-        text = symbol_text(text, font.symbol)
-        text = "".join(char for char in text if char.isprintable())
+        if font.extra:
+            shown = [mt_extra_text(char, self.ignored) for char in text]
+        else:
+            shown = [symbol_text(char, font.symbol) for char in text]
+        shown = ["".join(c for c in char if c.isprintable() and c != "\ufffd") for char in shown]
+        if len(advances) != len(text) or font.angle:
+            advances = ()
+        if advances:
+            total = sum(advances)
+            align = state.align & 6
+            start = x - total if align == 2 else x - total / 2 if align == 6 else x
+            if state.align & 1:
+                state.at = (start + total if align != 2 else start, y)
+            lefts = [start + sum(advances[:i]) for i in range(len(text))]
+            kept = [(char, left) for char, left in zip(shown, lefts, strict=True) if char.strip()]
+            if not kept:
+                return
+            text = "".join(char for char, _ in kept)
+            xs = " ".join(f"{self.point(left, y)[0]:.2f}" for _, left in kept)
+        else:
+            text = "".join(shown)
+            xs = ""
         if not text.strip():
             return
-        face = "serif" if font.symbol else escape(font.face)
+        face = "serif" if font.symbol or font.extra else escape(font.face)
         size = self.length(font.size)
         px, py = self.point(x, y)
         vertical = state.align & 24
@@ -198,12 +233,16 @@ class _Canvas:
         angle = math.radians(font.angle)
         px, py = px + down * math.sin(angle), py + down * math.cos(angle)
         anchor = {2: "end", 6: "middle"}.get(state.align & 6, "start")
+        x_text = f"{px:.2f}"
+        if xs:
+            anchor = "start"
+            x_text = " ".join(f"{float(v) + down * math.sin(angle):.2f}" for v in xs.split())
         style = (' font-weight="bold"' if font.bold else "") + (
             ' font-style="italic"' if font.italic else ""
         )
         turn = f' transform="rotate({-font.angle:.1f} {px:.2f} {py:.2f})"' if font.angle else ""
         self.elements.append(
-            f'<text x="{px:.2f}" y="{py:.2f}" font-size="{size:.2f}" text-anchor="{anchor}" '
+            f'<text x="{x_text}" y="{py:.2f}" font-size="{size:.2f}" text-anchor="{anchor}" '
             f'font-family="{face}" fill="{state.text_colour}"{style}{turn}>'
             f"{escape(text)}</text>"
         )
@@ -360,9 +399,9 @@ def _play_wmf(canvas: _Canvas, function: int, body: bytes) -> None:
         case 0x02FB:
             height, _, escapement, _, weight = shorts(5)
             face = body[18:].split(b"\0")[0].decode("cp1252", "replace")
-            symbol = body[13] == 2 and face.casefold() == "symbol"
+            symbol = face.casefold() == "symbol"
             angle = escapement / 10
-            add(_Font(abs(height), face, weight >= 600, bool(body[10]), angle, symbol))
+            add(_Font(abs(height), face, weight >= 600, bool(body[10]), angle, symbol, body[13]))
         case 0x00F7 | 0x01F9 | 0x0142 | 0x06FF:  # objects that are not drawn with
             add(None)
         case 0x012D:
@@ -372,11 +411,13 @@ def _play_wmf(canvas: _Canvas, function: int, body: bytes) -> None:
         case 0x0521:
             count = shorts(1)[0]
             y, x = shorts(2, 2 + count + count % 2)
-            canvas.text(body[2 : 2 + count].decode("cp1252", "replace"), x, y)
+            canvas.text(state.font.decode(body[2 : 2 + count]), x, y)
         case 0x0A32:
             y, x, count, options = shorts(4)
             start = 16 if options & 6 else 8
-            canvas.text(body[start : start + count].decode("cp1252", "replace"), x, y)
+            after = start + count + count % 2
+            advances = shorts(count, after) if len(body) >= after + 2 * count else ()
+            canvas.text(state.font.decode(body[start : start + count]), x, y, advances)
         case _ if function not in _WMF_SILENT:
             canvas.ignored.add(f"command {function:#06x}")
 
@@ -558,7 +599,9 @@ class _EmfPlayer:
                     canvas.ignored.add("text stored as glyphs")
                     return
                 text = record[offset : offset + 2 * count].decode("utf-16-le", "replace")
-                canvas.text(text, x, y)
+                spacing = ints(1, 72)[0]
+                advances = ints(count, spacing) if spacing and not options & 0x2000 else ()
+                canvas.text(text, x, y, advances)
             case 81:
                 x, y = ints(2, 24)
                 header_at, header_size, bits_at, bits_size = ints(4, 48)
