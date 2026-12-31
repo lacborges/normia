@@ -1,12 +1,22 @@
 # Builds the installers and puts them into a draft on the Releases page.
 # Starts only by hand (Actions > Installers > Run workflow), because the repository has a limited
-# number of build minutes, and those on macOS count several times. Choose a version tag there to
-# get a release. The button appears once this file is on the main branch.
+# number of build minutes, and those on macOS count ten times. Choose there which systems to build,
+# and a version tag to get a release. The button appears once this file is on the main branch.
 # The installers can also be built without GitHub, see "Build and release" in CLAUDE.md.
 name: Installers
 
 on:
   workflow_dispatch:
+    inputs:
+      systems:
+        description: Which installers to build (macOS minutes count ten times)
+        type: choice
+        default: macos-apple-silicon
+        options:
+          - macos-apple-silicon
+          - macos-intel
+          - macos-both
+          - all
 
 permissions:
   contents: read
@@ -16,12 +26,21 @@ jobs:
     strategy:
       fail-fast: false # a problem on one system must not hide the others
       matrix:
-        include:
-          - { name: windows, runner: windows-latest }
-          - { name: macos-apple-silicon, runner: macos-latest }
-          - { name: macos-intel, runner: macos-15-intel }
-          # An older Linux, so that the program also runs on older computers.
-          - { name: linux, runner: ubuntu-22.04 }
+        # Only the systems that were asked for. The Linux one is older on purpose, so that the
+        # program also runs on older computers.
+        include: >-
+          ${{ fromJSON(
+          inputs.systems == 'all' && '[
+          {"name": "windows", "runner": "windows-latest"},
+          {"name": "macos-apple-silicon", "runner": "macos-latest"},
+          {"name": "macos-intel", "runner": "macos-15-intel"},
+          {"name": "linux", "runner": "ubuntu-22.04"}]'
+          || inputs.systems == 'macos-both' && '[
+          {"name": "macos-apple-silicon", "runner": "macos-latest"},
+          {"name": "macos-intel", "runner": "macos-15-intel"}]'
+          || inputs.systems == 'macos-intel' && '[
+          {"name": "macos-intel", "runner": "macos-15-intel"}]'
+          || '[{"name": "macos-apple-silicon", "runner": "macos-latest"}]') }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30

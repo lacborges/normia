@@ -118,8 +118,9 @@ packaging/macos.sh dist/normia.app installers           # .dmg, on a Mac
 powershell -ExecutionPolicy Bypass -File packaging\windows.ps1     # all steps, on Windows
 ```
 
-- `.github/workflows/installers.yml` does the same on all systems, **only when started by hand**. Never start it
-  without being asked: macOS minutes count several times.
+- `.github/workflows/installers.yml` does the same on the systems chosen when it is started (by default only
+  macOS for Apple silicon), **only when started by hand**. Never start it without being asked: macOS minutes
+  count ten times.
 - To release: `uv version --bump minor`, commit, then tag the commit with `v` and the version.
 - `appimagetool` is kept on the build computer, never downloaded by a script, and runs in a closed box.
 - On Linux no system library is packed, so that the program also runs on older systems. If a new package needs
