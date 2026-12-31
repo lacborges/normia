@@ -394,7 +394,8 @@ Built:
 - Protection against losing unsaved changes.
 - **User manual** (F1, Help menu): a Markdown file in the package with its own window, contents and search.
   Its pictures are taken from the invented example by `tools/manual_pictures.py`. A test checks that every
-  menu the manual names exists.
+  menu the manual names exists. The GitHub wiki is made from the same file by `tools/wiki.py`, one page for
+  each chapter, so there is one text to maintain.
 
 Planned: warning when the file was changed by someone else, keyboard shortcuts for all panels, and other
 languages of the interface (French first).

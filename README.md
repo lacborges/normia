@@ -11,9 +11,10 @@ everything in one JSON file. Importing drafts from PDF and shared projects are p
 
 ## Install
 
-Ask for the installer of your system: `.exe` for Windows, `.dmg` for macOS 14 or later, `.deb` for Ubuntu 22.04,
-Debian 12 or later, and `.AppImage` for other Linux systems (make it executable, then start it). They contain
-everything, so Python is not needed. To build them yourself, see [CLAUDE.md](CLAUDE.md).
+Download the installer of your system from the
+[Releases](https://github.com/lacborges/normia/releases) page: `.exe` for Windows, `.dmg` for macOS 14 or later,
+`.deb` for Ubuntu 22.04, Debian 12 or later, and `.AppImage` for other Linux systems (make it executable, then
+start it). They contain everything, so Python is not needed. To build them yourself, see [CLAUDE.md](CLAUDE.md).
 
 They are not signed yet, so the system warns at the first start:
 

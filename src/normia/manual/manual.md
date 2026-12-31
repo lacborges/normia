@@ -45,7 +45,8 @@ yourself.
 
 ## 2. Install and start
 
-Ask for the installer of your system. Python is not needed.
+Download the installer of your system from <https://github.com/lacborges/normia/releases>. Python is not
+needed.
 
 | System | File | What to do |
 |---|---|---|

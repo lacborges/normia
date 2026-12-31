@@ -9,13 +9,15 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: Which installers to build (macOS minutes count ten times)
+        description: Which installers to build (all = Windows, both Macs and Linux)
         type: choice
         default: macos-apple-silicon
         options:
           - macos-apple-silicon
           - macos-intel
           - macos-both
+          - windows
+          - linux
           - all
 
 permissions:
@@ -38,6 +40,10 @@ jobs:
           || inputs.systems == 'macos-both' && '[
           {"name": "macos-apple-silicon", "runner": "macos-latest"},
           {"name": "macos-intel", "runner": "macos-15-intel"}]'
+          || inputs.systems == 'windows' && '[
+          {"name": "windows", "runner": "windows-latest"}]'
+          || inputs.systems == 'linux' && '[
+          {"name": "linux", "runner": "ubuntu-22.04"}]'
           || inputs.systems == 'macos-intel' && '[
           {"name": "macos-intel", "runner": "macos-15-intel"}]'
           || '[{"name": "macos-apple-silicon", "runner": "macos-latest"}]') }}

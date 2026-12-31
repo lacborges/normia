@@ -49,7 +49,8 @@ tests/                test_core.py, test_import.py, test_baselines.py, test_mark
                       test_observations.py, test_annexes.py, test_session.py, test_drafting.py,
                       test_gui.py; word_files.py builds invented files
 tests/data/schemas/   one frozen file per released format version
-tools/                manual_pictures.py (pictures of the manual, from the invented example)
+tools/                manual_pictures.py (pictures of the manual, from the invented example),
+                      wiki.py (pages of the GitHub wiki, made from the manual)
 examples/             invented documents only
 references/           local copies of real standards, ignored by git
 ```
@@ -101,7 +102,8 @@ references/           local copies of real standards, ignored by git
 12. **Tests.** Every feature and every bug fix comes with a test.
 13. **Manual.** When a change alters what the user sees or does, update `src/normia/manual/manual.md` in the
     same change, and run `uv run python tools/manual_pictures.py` if the window changed. Plain English, only
-    what is built, pictures only of invented documents.
+    what is built, pictures only of invented documents. The wiki is made from the manual by `tools/wiki.py`:
+    never edit its manual pages by hand.
 
 # Build and release
 
